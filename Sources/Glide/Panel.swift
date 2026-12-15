@@ -32,6 +32,9 @@ final class Palette: NSPanel {
     let x = trailing ? frame.maxX - size.width - inset : frame.minX + inset
     setFrame(
       NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
+    // Borderless shadows follow content alpha; recompute so they trace the rounded glass.
+    hasShadow = true
+    invalidateShadow()
     if pointer { orderFrontRegardless() } else { makeKeyAndOrderFront(nil) }
   }
   func resize(_ size: CGSize) {
@@ -41,6 +44,7 @@ final class Palette: NSPanel {
       x: max(bounds.minX, min(x, bounds.maxX - size.width)),
       y: max(bounds.minY, min(frame.maxY, bounds.maxY) - size.height))
     setFrame(NSRect(origin: origin, size: size), display: true)
+    invalidateShadow()
   }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     guard keyboard, let model,
@@ -93,47 +97,73 @@ extension Model {
 
 private enum Metric {
   static let bar: CGFloat = 40
-  static let chips: CGFloat = 54
+  static let chips: CGFloat = 56
   static let row: CGFloat = 40
-  static let foot: CGFloat = 26
-  static let pad: CGFloat = 4
+  static let foot: CGFloat = 28
+  /// Bezel: the gap between the glass edge and the inset wells.
+  static let pad: CGFloat = 6
+  /// Well padding around result rows.
+  static let inset: CGFloat = 4
   static let key: CGFloat = 30
   static let gap: CGFloat = 4
-  static let keys: CGFloat = 4 * key + 3 * gap + 10
-  static let radius: CGFloat = 12
+  static let keys: CGFloat = 4 * key + 3 * gap + 12
   static let visibleRows = 6
-  static let settings = CGSize(width: 440, height: 440)
+  static let settings = CGSize(width: 440, height: 448)
   static let maximumHeight = max(
-    settings.height, bar + pad * 2 + keys + chips + CGFloat(visibleRows) * row + foot + 12)
+    settings.height,
+    bar + pad * 2 + keys + chips + CGFloat(visibleRows) * row + inset * 2 + foot)
+}
+
+/// One concentric radius family. Each nested surface takes its parent's radius minus the gap
+/// between them, so every corner in every state reads as the same curve.
+enum Radius {
+  static let shell: CGFloat = 18
+  static let well: CGFloat = 12  // shell − pad
+  static let row: CGFloat = 8  // well − inset
+  static let control: CGFloat = 8
+  static let cap: CGFloat = 5
+}
+
+func rounded(_ radius: CGFloat) -> RoundedRectangle {
+  RoundedRectangle(cornerRadius: radius, style: .continuous)
 }
 
 extension Model {
+  /// Result rows the list shows without scrolling. Zero while the query is empty.
+  var shownRows: Int { query.isEmpty ? 0 : max(1, min(results.count, Metric.visibleRows)) }
+
   var size: CGSize {
     let chrome = Metric.pad * 2
     if preview { return CGSize(width: 420, height: 300) }
     if settings { return Metric.settings }
-    if edit != nil { return CGSize(width: 400, height: Metric.bar + 132 + chrome) }
-    let rows = query.isEmpty ? 0 : max(1, min(results.count, Metric.visibleRows))
+    if edit != nil { return CGSize(width: 400, height: Metric.bar + 146 + chrome) }
+    let rows = shownRows
+    let list = rows > 0 ? CGFloat(rows) * Metric.row + Metric.inset * 2 : 0
     let keys = pointerOnly ? Metric.keys : 0
     return CGSize(
-      width: 420,
-      height: Metric.bar + keys + Metric.chips + CGFloat(rows) * Metric.row + Metric.foot + chrome
-        + (rows > 0 ? 1 : 0))
+      width: 420, height: Metric.bar + keys + Metric.chips + list + Metric.foot + chrome)
   }
 }
 
 // MARK: - Palette tokens
 // Violet-black desk and warm ink after scalar.computer; per-source identity hues after chirp.wiki.
+// Structure after a terminal console: a glass bezel holding darker inset screens, prompt-led input.
 
 enum Ink {
   static let desk = Color(red: 0.110, green: 0.098, blue: 0.133)  // #1c1922
+  /// Inset screen behind text. Darker than the bezel so copy holds up over bright wallpaper.
+  static let well = Color(red: 0.063, green: 0.055, blue: 0.082)  // #100e15
   static let text = Color(red: 0.925, green: 0.902, blue: 0.863)  // #ece6dc
-  static let soft = Color(red: 0.647, green: 0.620, blue: 0.667)  // #a59eaa
+  static let soft = Color(red: 0.690, green: 0.663, blue: 0.710)  // #b0a9b5
   static let faint = Color(red: 0.605, green: 0.585, blue: 0.655)
   static let rule = Color(red: 0.200, green: 0.180, blue: 0.231)  // #332e3b
   static let signal = Color(red: 0.949, green: 0.714, blue: 0.188)  // #f2b630
   static let fault = Color(red: 1.0, green: 0.478, blue: 0.420)
   static let good = Color(red: 0.42, green: 0.80, blue: 0.58)
+  /// Outer keyline: separates the glass from light backdrops.
+  static let keyline = Color.black.opacity(0.55)
+  /// Inner lip: separates the glass from dark backdrops.
+  static let lip = Color.white.opacity(0.14)
 }
 
 /// Shared accent used by other views (Preview).
@@ -168,10 +198,10 @@ let mono = Font.system(size: 10.5, weight: .medium, design: .monospaced)
 struct Cap: View {
   let text: String
   var body: some View {
-    Text(text).font(.system(size: 10, weight: .semibold, design: .rounded))
-      .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 15)
-      .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-      .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.10)))
+    Text(text).font(.system(size: 10, weight: .semibold, design: .monospaced))
+      .padding(.horizontal, 4).frame(minWidth: 17, minHeight: 16)
+      .background(.white.opacity(0.08), in: rounded(Radius.cap))
+      .overlay(rounded(Radius.cap).strokeBorder(.white.opacity(0.12)))
   }
 }
 
@@ -183,38 +213,82 @@ struct Hint: View {
   var body: some View {
     HStack(spacing: 3) {
       ForEach(keys, id: \.self) { Cap(text: $0) }
-      Text(label)
+      if !label.isEmpty { Text(label) }
     }
     .foregroundStyle(enabled ? Ink.soft : Ink.faint.opacity(0.6))
   }
 }
 
+/// Behind-window blur, masked to the shell's continuous corners so the blur itself is round.
+/// A SwiftUI clip alone does not reach behind-window blending, which leaves square blur corners.
 private struct Glass: NSViewRepresentable {
+  let radius: CGFloat
   func makeNSView(context: Context) -> NSVisualEffectView {
     let view = NSVisualEffectView()
     view.material = .hudWindow
     view.blendingMode = .behindWindow
     view.state = .active
+    view.appearance = NSAppearance(named: .vibrantDark)
+    view.maskImage = Self.mask(radius)
     return view
   }
   func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+
+  /// Nine-slice mask. Continuous corners run about 1.53 × radius along each edge, so the caps are
+  /// wide enough to keep the whole curve out of the stretched middle.
+  static func mask(_ radius: CGFloat) -> NSImage {
+    let cap = (radius * 1.6).rounded(.up)
+    let edge = cap * 2 + 1
+    let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+      guard let context = NSGraphicsContext.current?.cgContext else { return false }
+      context.addPath(rounded(radius).path(in: rect).cgPath)
+      context.setFillColor(NSColor.black.cgColor)
+      context.fillPath()
+      return true
+    }
+    image.capInsets = NSEdgeInsets(top: cap, left: cap, bottom: cap, right: cap)
+    image.resizingMode = .stretch
+    return image
+  }
 }
 
-/// Corner ticks: the annotation reticle that frames the panel.
-private struct Reticle: Shape {
-  func path(in rect: CGRect) -> Path {
-    let arm: CGFloat = 7
-    let r = rect.insetBy(dx: 3.5, dy: 3.5)
-    var path = Path()
-    for (x, dx) in [(r.minX, arm), (r.maxX, -arm)] {
-      for (y, dy) in [(r.minY, arm), (r.maxY, -arm)] {
-        path.move(to: CGPoint(x: x + dx, y: y))
-        path.addLine(to: CGPoint(x: x, y: y))
-        path.addLine(to: CGPoint(x: x, y: y + dy))
+/// Faint registration dots behind the result list: a screen, not a sheet.
+private struct DotGrid: View {
+  var body: some View {
+    Canvas { context, size in
+      let step: CGFloat = 12
+      let xs = stride(from: step / 2, to: size.width, by: step)
+      let ys = stride(from: step / 2, to: size.height, by: step)
+      let dots = xs.flatMap { x in
+        ys.map { y in CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1) }
       }
+      context.fill(
+        Path { path in dots.forEach { path.addEllipse(in: $0) } },
+        with: .color(.white.opacity(0.055)))
     }
-    return path
+    .allowsHitTesting(false)
   }
+}
+
+/// An inset screen inside the glass bezel.
+private struct Well: ViewModifier {
+  @Environment(\.accessibilityReduceTransparency) private var solid
+  var grid = false
+  func body(content: Content) -> some View {
+    content
+      .background {
+        ZStack {
+          rounded(Radius.well).fill(solid ? Ink.well : Ink.well.opacity(0.6))
+          if grid && !solid { DotGrid() }
+        }
+      }
+      .clipShape(rounded(Radius.well))
+      .overlay(rounded(Radius.well).strokeBorder(.white.opacity(solid ? 0.12 : 0.075)))
+  }
+}
+
+extension View {
+  fileprivate func well(grid: Bool = false) -> some View { modifier(Well(grid: grid)) }
 }
 
 // MARK: - Filters
@@ -240,6 +314,7 @@ struct Panel: View {
   @ObservedObject var model: Model
   @FocusState var focus: Bool
   @FocusState var naming: Bool
+  @Environment(\.accessibilityReduceTransparency) private var solid
   @State private var numbers = false
   @State private var page = SettingsPage.sources
   @State private var hovered: String?
@@ -250,46 +325,46 @@ struct Panel: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      bar.frame(height: Metric.bar)
+      bar.frame(height: Metric.bar).well()
       if model.preview {
-        rule
-        Preview(model: model)
+        Preview(model: model).frame(
+          maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading
+        )
+        .well().padding(.top, Metric.pad)
       } else if model.settings {
-        rule
-        settings
+        settings.padding(.top, 2)
       } else if let edit = model.edit {
-        rule
-        alias(edit)
+        alias(edit).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          .well().padding(.top, Metric.pad)
       } else {
         if model.pointerOnly { keys.frame(height: Metric.keys) }
         chips.frame(height: Metric.chips)
-        if !model.query.isEmpty {
-          rule
-          matches
+        if model.shownRows > 0 {
+          matches.frame(height: CGFloat(model.shownRows) * Metric.row)
+            .padding(.vertical, Metric.inset).well(grid: true)
         }
         footer.frame(height: Metric.foot)
+        Spacer(minLength: 0)
       }
-      Spacer(minLength: 0)
     }
     .padding(Metric.pad)
     .frame(width: model.size.width, height: model.size.height)
     .foregroundStyle(Ink.text)
     .background {
-      ZStack {
-        Glass()
-        Ink.desk.opacity(0.72)
+      if solid {
+        Ink.desk
+      } else {
+        ZStack {
+          Glass(radius: Radius.shell)
+          Ink.desk.opacity(0.46)
+        }
       }
     }
-    .clipShape(RoundedRectangle(cornerRadius: Metric.radius, style: .continuous))
+    .clipShape(rounded(Radius.shell))
     .overlay {
-      // Gloss: a bright hairline on the upper lip over a dim outer edge. Flat strokes, no gradients.
-      RoundedRectangle(cornerRadius: Metric.radius, style: .continuous)
-        .strokeBorder(.white.opacity(0.10))
-      VStack {
-        Color.white.opacity(0.22).frame(height: 0.5).padding(.horizontal, Metric.radius)
-        Spacer()
-      }.padding(.top, 1).allowsHitTesting(false)
-      Reticle().stroke(Ink.signal.opacity(0.55), lineWidth: 1).allowsHitTesting(false)
+      // Double bezel, flat strokes only: a dark keyline for light backdrops, a lit lip for dark ones.
+      rounded(Radius.shell).strokeBorder(Ink.keyline, lineWidth: 1)
+      rounded(Radius.shell - 1).strokeBorder(solid ? Ink.rule : Ink.lip, lineWidth: 1).padding(1)
     }
     .buttonStyle(.plain).environment(\.colorScheme, .dark).tint(Ink.signal)
     .onChange(of: model.size) { _, size in model.panel?.resize(size) }
@@ -302,8 +377,6 @@ struct Panel: View {
     // Leaving a subpage returns the caret to the search field.
     .onChange(of: model.subpage) { _, open in if !open && !model.pointerOnly { focus = true } }
   }
-
-  var rule: some View { Ink.rule.frame(height: 1).padding(.horizontal, 6) }
 
   // MARK: Bar
 
@@ -324,19 +397,14 @@ struct Panel: View {
         Spacer(minLength: 4)
         if model.loading { ProgressView().controlSize(.mini).help("Still searching sources") }
         icon("keyboard", "Type with the keyboard (⌃⌥G)") { model.useKeyboard() }
-        Button {
-          openSettings(.ranking)
-        } label: {
-          Label("Ranking", systemImage: "slider.horizontal.3")
-            .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.text).fixedSize()
-        }
+        ranking
         icon("gearshape", "Sources and access") { openSettings(.sources) }
       } else {
         mark
         TextField(
           "",
           text: $model.query,
-          prompt: Text("Search apps, tabs, chats, agents").foregroundStyle(Ink.faint)
+          prompt: Text("Search everything").foregroundStyle(Ink.faint)
         )
         .textFieldStyle(.plain).font(.system(size: 15)).focused($focus)
         .disabled(model.edit != nil || model.opening)
@@ -351,12 +419,7 @@ struct Panel: View {
           return .handled
         }
         if model.loading { ProgressView().controlSize(.mini).help("Still searching sources") }
-        Button {
-          openSettings(.ranking)
-        } label: {
-          Label("Ranking", systemImage: "slider.horizontal.3")
-            .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Ink.text).fixedSize()
-        }
+        ranking
         icon("gearshape", "Settings (⌘,)") { openSettings(.sources) }
       }
       if !model.subpage && (!model.query.isEmpty || model.pointerOnly) {
@@ -364,7 +427,21 @@ struct Panel: View {
       }
       icon("xmark", "Close") { model.hide() }
     }
-    .padding(.horizontal, 10)
+    .padding(.leading, 12).padding(.trailing, 6)
+  }
+
+  var ranking: some View {
+    Button {
+      openSettings(.ranking)
+    } label: {
+      Label("Ranking", systemImage: "slider.horizontal.3")
+        .font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.text).fixedSize()
+        .padding(.horizontal, 8).frame(height: 22)
+        .background(.white.opacity(0.07), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.10)))
+        .clipShape(Capsule())
+        .contentShape(Capsule())
+    }.help("Ranking weights")
   }
 
   func openSettings(_ target: SettingsPage) {
@@ -374,26 +451,28 @@ struct Panel: View {
     model.settings = true
   }
 
-  /// Reticle glyph; lit in the scope's hue while a prefix (e.g. "arc:") narrows the search.
+  /// Prompt glyph; takes the scope's hue while a prefix (e.g. "arc:") narrows the search.
   var mark: some View {
-    Image(systemName: "scope")
-      .font(.system(size: 13, weight: .semibold))
-      .foregroundStyle(model.filter.source == nil ? Ink.soft : hue(model.filter.source))
-      .frame(width: 18)
+    Text("❯")
+      .font(.system(size: 14, weight: .heavy, design: .monospaced))
+      .foregroundStyle(model.filter.source == nil ? Ink.signal : hue(model.filter.source))
+      .frame(width: 14)
+      .accessibilityHidden(true)
   }
 
   func icon(_ name: String, _ help: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: name).font(.system(size: 11.5, weight: .semibold))
-        .foregroundStyle(Ink.soft).frame(width: 24, height: 24).contentShape(Rectangle())
+        .foregroundStyle(Ink.soft).frame(width: 26, height: 26).contentShape(Circle())
     }.help(help).accessibilityLabel(help)
   }
 
   // MARK: Filter chips
 
+  /// Chips show the literal prefix they type, so the pointer teaches the keyboard syntax.
   var chips: some View {
     let active = model.filter.prefix
-    return VStack(alignment: .leading, spacing: 4) {
+    return VStack(alignment: .leading, spacing: 5) {
       ForEach(
         [
           ["all", "apps", "chats", "windows", "arc", "chrome", "files"],
@@ -411,22 +490,26 @@ struct Panel: View {
                 if scope.key != nil {
                   Circle().fill(on ? Ink.desk : scope.color).frame(width: 5, height: 5)
                 }
-                Text(scope.label).font(.system(size: 11, weight: on ? .semibold : .medium))
+                Text(scope.id)
+                  .font(.system(size: 10.5, weight: on ? .bold : .medium, design: .monospaced))
               }
-              .foregroundStyle(on ? Ink.desk : Ink.soft)
-              .padding(.horizontal, 6).frame(height: 22)
+              .foregroundStyle(on ? Ink.desk : Ink.text.opacity(0.82))
+              .padding(.horizontal, 7).frame(height: 22)
               .background(
-                on ? AnyShapeStyle(scope.color) : AnyShapeStyle(.white.opacity(0.06)),
+                on ? AnyShapeStyle(scope.color) : AnyShapeStyle(.white.opacity(0.065)),
                 in: Capsule()
               )
+              .overlay(Capsule().strokeBorder(.white.opacity(on ? 0 : 0.085)))
+              .clipShape(Capsule())
               .contentShape(Capsule())
             }
+            .accessibilityLabel(scope.label)
             .help(
               scope.key.map { on ? "Clear the \($0): filter" : "Only \(scope.label) · type \($0):" }
                 ?? "Search every source")
           }
           Spacer(minLength: 0)
-        }.padding(.horizontal, 8)
+        }.padding(.horizontal, 4)
       }
     }
     .disabled(model.opening)
@@ -457,7 +540,7 @@ struct Panel: View {
         key("clear", width: 64, quiet: true) { model.query = "" }
       }.frame(maxWidth: .infinity)
     }
-    .padding(.vertical, 5)
+    .padding(.top, 8).padding(.bottom, 4)
     .disabled(model.opening)
   }
 
@@ -469,12 +552,11 @@ struct Panel: View {
         .font(.system(size: quiet ? 11 : 14, weight: .medium, design: .monospaced))
         .foregroundStyle(quiet ? Ink.soft : Ink.text)
         .frame(width: width, height: Metric.key)
-        .background(.white.opacity(quiet ? 0.045 : 0.075), in: RoundedRectangle(cornerRadius: 6))
-        .overlay(alignment: .top) {
-          // Key gloss: a single lit top edge.
-          Color.white.opacity(0.10).frame(height: 0.5).padding(.horizontal, 5)
-        }
-        .contentShape(Rectangle())
+        .background(
+          solid ? Ink.well : Ink.well.opacity(quiet ? 0.4 : 0.55), in: rounded(Radius.control)
+        )
+        .overlay(rounded(Radius.control).strokeBorder(.white.opacity(quiet ? 0.07 : 0.10)))
+        .contentShape(rounded(Radius.control))
     }
   }
 
@@ -492,7 +574,7 @@ struct Panel: View {
         .lineLimit(1)
       }
       .font(.system(size: 12)).foregroundStyle(Ink.soft)
-      .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
+      .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
       .frame(height: Metric.row)
     } else {
       let current = model.selected?.id
@@ -545,29 +627,33 @@ struct Panel: View {
     let source = model.source(of: row)
     let tag = origin(row)
     let hover = hovered == row.id
-    return HStack(spacing: 9) {
+    return HStack(spacing: 10) {
       Image(nsImage: NSWorkspace.shared.icon(forFile: row.url.path)).resizable()
-        .frame(width: 20, height: 20)
+        .frame(width: 22, height: 22)
         .overlay(alignment: .bottomTrailing) {
-          Circle().fill(hue(source)).frame(width: 6, height: 6)
-            .overlay(Circle().stroke(Ink.desk, lineWidth: 1)).offset(x: 2, y: 2)
+          Circle().fill(hue(source)).frame(width: 7, height: 7)
+            .overlay(Circle().stroke(Ink.well, lineWidth: 1.5)).offset(x: 2, y: 2)
         }
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 5) {
           Text(row.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
             .lineLimit(1).truncationMode(.middle)
           if row.active && source != .files {
-            Text("LIVE").font(.system(size: 8.5, weight: .bold, design: .monospaced))
-              .foregroundStyle(Ink.good)
+            HStack(spacing: 3) {
+              Circle().fill(Ink.good).frame(width: 4, height: 4)
+              Text("LIVE")
+            }
+            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+            .foregroundStyle(Ink.good)
           }
         }
         HStack(spacing: 5) {
           Text(tag.label).font(.system(size: 9, weight: .bold, design: .monospaced))
             .foregroundStyle(tag.color)
-            .padding(.horizontal, 4).frame(height: 13)
-            .background(tag.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+            .padding(.horizontal, 5).frame(height: 14)
+            .background(tag.color.opacity(0.15), in: Capsule())
           Text(row.detail).font(.system(size: 10.5, design: .monospaced))
-            .foregroundStyle(selected ? Ink.text.opacity(0.72) : Ink.faint).lineLimit(1)
+            .foregroundStyle(selected ? Ink.text.opacity(0.75) : Ink.faint).lineLimit(1)
             .truncationMode(.middle)
         }
       }
@@ -579,8 +665,9 @@ struct Panel: View {
           model.editAlias()
         } label: {
           Image(systemName: "pencil").font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(Ink.soft).frame(width: 20, height: 20)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+            .foregroundStyle(Ink.soft).frame(width: 22, height: 22)
+            .background(.white.opacity(0.08), in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.10)))
         }.help("Set an alias (⌘L when selected)")
       }
       HStack(spacing: 4) {
@@ -588,18 +675,17 @@ struct Panel: View {
         if selected && !model.pointerOnly { Cap(text: "↵") }
       }.foregroundStyle(selected ? Ink.signal : Ink.faint)
     }
-    .padding(.leading, 12).padding(.trailing, 10)
+    .padding(.leading, 10).padding(.trailing, 8)
     .frame(height: Metric.row)
     .background {
       if selected {
-        RoundedRectangle(cornerRadius: 7).fill(Ink.signal.opacity(0.14))
-          .overlay(alignment: .leading) {
-            Capsule().fill(Ink.signal).frame(width: 2.5, height: 20).padding(.leading, 3)
-          }
+        rounded(Radius.row).fill(Ink.signal.opacity(solid ? 0.22 : 0.15))
+          .overlay(rounded(Radius.row).strokeBorder(Ink.signal.opacity(0.6)))
       } else if hover {
-        RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.045))
+        rounded(Radius.row).fill(.white.opacity(0.06))
       }
     }
+    .padding(.horizontal, Metric.inset)
     .contentShape(Rectangle())
   }
 
@@ -618,73 +704,88 @@ struct Panel: View {
         if !model.query.isEmpty && blocked.isEmpty && !model.loading {
           Text(model.results.count == 1 ? "1 result" : "\(model.results.count) results")
             .foregroundStyle(Ink.soft)
-        } else if model.pointerOnly {
+        } else if model.pointerOnly && blocked.isEmpty && !model.loading {
           Text("Pointer mode").foregroundStyle(Ink.soft)
         }
-        if model.loading {
-          Text("Loading…").foregroundStyle(Ink.signal.opacity(0.85))
+        if model.loading && blocked.isEmpty {
+          Text("Loading…").foregroundStyle(Ink.signal.opacity(0.9))
             .help(model.pending.map(\.rawValue).sorted().joined(separator: ", "))
         }
         if !blocked.isEmpty {
           Button {
             openSettings(.sources)
           } label: {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
               Image(systemName: "lock.fill")
               Text("Needs access (\(blocked.count))").fixedSize()
-            }.foregroundStyle(Ink.fault)
+            }
+            .foregroundStyle(Ink.fault)
+            .padding(.horizontal, 7).frame(height: 18)
+            .background(Ink.fault.opacity(0.14), in: Capsule())
+            .overlay(Capsule().strokeBorder(Ink.fault.opacity(0.35)))
+            .clipShape(Capsule())
           }.help(blocked.map { "\($0.id): \($0.detail)" }.joined(separator: "\n"))
         } else if !model.status.isEmpty && !model.query.isEmpty {
           Text((model.filter.source == nil ? "partial: " : "") + model.status)
-            .foregroundStyle(Ink.signal.opacity(0.85)).help(model.status)
+            .foregroundStyle(Ink.signal.opacity(0.9)).help(model.status)
         }
       }
       Spacer(minLength: 6)
       if model.pointerOnly {
         Hint(keys: ["⌃⌥G"], label: "type")
       } else {
-        Hint(keys: ["↑", "↓"], label: "")
-        Hint(keys: ["↵"], label: "open", enabled: model.selected != nil)
-        Hint(keys: ["⌘L"], label: "alias", enabled: model.canEdit)
-          .help(model.canEdit ? "Alias the selected row" : "Aliases work on apps, agents and chats")
-        Hint(keys: ["esc"], label: "")
+        HStack(spacing: 8) {
+          Hint(keys: ["↑", "↓"], label: "")
+          Hint(keys: ["↵"], label: "open", enabled: model.selected != nil)
+          Hint(keys: ["⌘L"], label: "alias", enabled: model.canEdit)
+            .help(
+              model.canEdit ? "Alias the selected row" : "Aliases work on apps, agents and chats")
+          Hint(keys: ["esc"], label: "")
+        }.fixedSize()
       }
     }
-    .font(mono).lineLimit(1).truncationMode(.tail).padding(.horizontal, 12)
+    .font(mono).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10)
   }
 
   // MARK: Alias
 
   func alias(_ edit: Entry) -> some View {
     let trimmed = model.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
-    return VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 6) {
+    let tag = origin(edit)
+    return VStack(alignment: .leading, spacing: 9) {
+      HStack(spacing: 7) {
         Image(nsImage: NSWorkspace.shared.icon(forFile: edit.url.path)).resizable()
-          .frame(width: 16, height: 16)
-        Text(edit.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+          .frame(width: 18, height: 18)
+        Text(edit.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
           .truncationMode(.middle)
-        Text(origin(edit).label).font(.system(size: 9, weight: .bold, design: .monospaced))
-          .foregroundStyle(origin(edit).color)
+        Text(tag.label).font(.system(size: 9, weight: .bold, design: .monospaced))
+          .foregroundStyle(tag.color)
+          .padding(.horizontal, 5).frame(height: 14)
+          .background(tag.color.opacity(0.15), in: Capsule())
       }
       HStack(spacing: 4) {
         Text("Current alias:").foregroundStyle(Ink.faint)
         Text(original.isEmpty ? "none" : original)
           .foregroundStyle(original.isEmpty ? Ink.faint : Ink.signal)
-      }.font(.system(size: 11))
-      TextField(
-        "", text: $model.nickname,
-        prompt: Text("Type an alias, e.g. “work”").foregroundStyle(Ink.faint)
-      )
-      .textFieldStyle(.plain).font(.system(size: 14))
-      .padding(.horizontal, 8).frame(height: 28)
-      .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.signal.opacity(0.5)))
-      .focused($naming).onSubmit { model.saveAlias() }
-      .onAppear {
-        original = model.nickname
-        naming = true
-      }
+      }.font(.system(size: 11, design: .monospaced))
       HStack(spacing: 8) {
+        Text("❯").font(.system(size: 13, weight: .heavy, design: .monospaced))
+          .foregroundStyle(Ink.signal).accessibilityHidden(true)
+        TextField(
+          "", text: $model.nickname,
+          prompt: Text("Type an alias, e.g. “work”").foregroundStyle(Ink.faint)
+        )
+        .textFieldStyle(.plain).font(.system(size: 14))
+        .focused($naming).onSubmit { model.saveAlias() }
+        .onAppear {
+          original = model.nickname
+          naming = true
+        }
+      }
+      .padding(.horizontal, 10).frame(height: 30)
+      .background(.white.opacity(0.06), in: rounded(Radius.control))
+      .overlay(rounded(Radius.control).strokeBorder(Ink.signal.opacity(0.55)))
+      HStack(spacing: 10) {
         Button {
           model.edit = nil
         } label: {
@@ -700,15 +801,15 @@ struct Panel: View {
         Button {
           model.saveAlias()
         } label: {
-          HStack(spacing: 4) {
+          HStack(spacing: 5) {
             Text(trimmed.isEmpty ? (original.isEmpty ? "Save" : "Save (clears)") : "Save")
-            Cap(text: "↵")
+            Text("↵").font(.system(size: 11, weight: .bold, design: .monospaced))
           }
-          .foregroundStyle(Ink.desk).padding(.horizontal, 10).frame(height: 24)
-          .background(Ink.signal, in: RoundedRectangle(cornerRadius: 6))
+          .foregroundStyle(Ink.desk).padding(.horizontal, 12).frame(height: 26)
+          .background(Ink.signal.opacity(trimmed == original ? 0.45 : 1), in: Capsule())
         }.disabled(trimmed == original)
-      }.font(.system(size: 11.5, weight: .medium))
-    }.padding(.horizontal, 12).padding(.top, 8)
+      }.font(.system(size: 11.5, weight: .semibold))
+    }.padding(12)
   }
 
   // MARK: Settings
@@ -719,11 +820,15 @@ struct Panel: View {
         tab("Sources", .sources, "1")
         tab("Ranking", .ranking, "2")
         Spacer()
-      }.padding(.horizontal, 10).padding(.vertical, 6)
-      switch page {
-      case .sources: sources
-      case .ranking: Ranking(model: model)
+      }.padding(.horizontal, 4).frame(height: 36)
+      Group {
+        switch page {
+        case .sources: sources
+        case .ranking: Ranking(model: model).padding(.top, 10)
+        }
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .well()
     }
   }
 
@@ -734,22 +839,28 @@ struct Panel: View {
     } label: {
       HStack(spacing: 5) {
         Text(title).font(.system(size: 12, weight: on ? .semibold : .medium))
-        if !model.pointerOnly { Cap(text: "⌘\(shortcut)").opacity(0.7) }
+        if !model.pointerOnly { Cap(text: "⌘\(shortcut)").opacity(0.75) }
       }
-      .foregroundStyle(on ? Ink.text : Ink.soft)
-      .padding(.horizontal, 9).frame(height: 24)
-      .background(on ? AnyShapeStyle(.white.opacity(0.10)) : AnyShapeStyle(.clear), in: Capsule())
+      .foregroundStyle(on ? Ink.desk : Ink.soft)
+      .padding(.horizontal, 10).frame(height: 26)
+      .background(on ? AnyShapeStyle(Ink.text) : AnyShapeStyle(.white.opacity(0.05)), in: Capsule())
+      .overlay(Capsule().strokeBorder(.white.opacity(on ? 0 : 0.08)))
+      .clipShape(Capsule())
       .contentShape(Capsule())
     }
     .keyboardShortcut(KeyEquivalent(shortcut), modifiers: .command)
   }
 
+  func heading(_ text: String) -> some View {
+    Text(text).font(.system(size: 9.5, weight: .bold, design: .monospaced))
+      .foregroundStyle(Ink.faint)
+  }
+
   var sources: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 10) {
-        Text("ACCESS").font(.system(size: 9.5, weight: .bold, design: .monospaced))
-          .foregroundStyle(Ink.faint)
-        VStack(spacing: 2) {
+        heading("ACCESS")
+        VStack(spacing: 3) {
           ForEach(model.accessRows) { row in
             HStack(spacing: 8) {
               Circle().fill(tone(row.state)).frame(width: 7, height: 7)
@@ -760,22 +871,21 @@ struct Panel: View {
               if row.state == .needs, let fix = fix(row.id) {
                 Button(action: fix) {
                   Text("Grant…").font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Ink.desk).padding(.horizontal, 8).frame(height: 20)
-                    .background(Ink.signal, in: RoundedRectangle(cornerRadius: 5))
+                    .foregroundStyle(Ink.desk).padding(.horizontal, 9).frame(height: 20)
+                    .background(Ink.signal, in: Capsule())
                 }.help("Open System Settings for \(row.detail)")
               }
               Text(row.state.rawValue).font(mono).foregroundStyle(tone(row.state))
                 .frame(width: 86, alignment: .trailing)
             }
-            .padding(.horizontal, 8).frame(height: 26)
-            .background(.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 9).frame(height: 28)
+            .background(.white.opacity(0.04), in: rounded(Radius.row))
           }
         }
         let notes = Source.allCases.compactMap { source in model.notes[source].map { (source, $0) }
         }
         if !notes.isEmpty {
-          Text("NOTES").font(.system(size: 9.5, weight: .bold, design: .monospaced))
-            .foregroundStyle(Ink.faint)
+          heading("NOTES")
           VStack(alignment: .leading, spacing: 4) {
             ForEach(notes, id: \.0) { source, note in
               HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -790,8 +900,9 @@ struct Panel: View {
         }
         Ink.rule.frame(height: 1)
         SecureField("Beeper Desktop API token, this session only", text: $model.token)
-          .textFieldStyle(.plain).padding(.horizontal, 8).frame(height: 26)
-          .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+          .textFieldStyle(.plain).padding(.horizontal, 9).frame(height: 28)
+          .background(.white.opacity(0.06), in: rounded(Radius.control))
+          .overlay(rounded(Radius.control).strokeBorder(.white.opacity(0.08)))
         Button {
           model.refresh()
           model.settings = true
@@ -799,9 +910,14 @@ struct Panel: View {
           HStack(spacing: 4) {
             Image(systemName: "arrow.clockwise")
             Text("Recheck sources")
-          }.foregroundStyle(Ink.signal)
+          }
+          .foregroundStyle(Ink.signal)
+          .padding(.horizontal, 10).frame(height: 24)
+          .background(Ink.signal.opacity(0.12), in: Capsule())
+          .overlay(Capsule().strokeBorder(Ink.signal.opacity(0.35)))
+          .clipShape(Capsule())
         }
-      }.font(.system(size: 12)).padding(.horizontal, 12).padding(.bottom, 10)
+      }.font(.system(size: 12)).padding(12)
     }.scrollIndicators(.hidden)
   }
 

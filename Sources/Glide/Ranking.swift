@@ -35,7 +35,8 @@ struct Ranking: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-        .background(Ink.signal.opacity(0.09), in: RoundedRectangle(cornerRadius: 6)).padding(
+        .background(Ink.signal.opacity(0.10), in: rounded(Radius.row))
+        .overlay(rounded(Radius.row).strokeBorder(Ink.signal.opacity(0.35))).padding(
           .horizontal, 12)
       }
       ScrollView {
@@ -100,7 +101,7 @@ struct Ranking: View {
         .padding(.horizontal, 9).frame(height: 24)
         .background(
           changed == 0 ? AnyShapeStyle(.white.opacity(0.06)) : AnyShapeStyle(Ink.signal),
-          in: RoundedRectangle(cornerRadius: 6))
+          in: Capsule())
       }
       .disabled(changed == 0).help("Restore every ranking setting to its default")
     }
@@ -136,7 +137,7 @@ struct Ranking: View {
       Button {
         apply(value - step)
       } label: {
-        Image(systemName: "minus").frame(width: 18, height: 18).contentShape(Rectangle())
+        Image(systemName: "minus").frame(width: 18, height: 18).contentShape(Circle())
       }.disabled(value <= range.lowerBound).help("Lower by \(step)")
       Slider(
         value: Binding(
@@ -150,7 +151,7 @@ struct Ranking: View {
       Button {
         apply(value + step)
       } label: {
-        Image(systemName: "plus").frame(width: 18, height: 18).contentShape(Rectangle())
+        Image(systemName: "plus").frame(width: 18, height: 18).contentShape(Circle())
       }.disabled(value >= range.upperBound).help("Raise by \(step)")
       Text(format(value)).font(mono).foregroundStyle(modified ? Ink.signal : Ink.faint)
         .frame(width: 40, alignment: .trailing)
@@ -158,15 +159,17 @@ struct Ranking: View {
         apply(neutral)
       } label: {
         Image(systemName: "arrow.uturn.backward").font(.system(size: 9, weight: .semibold))
-          .frame(width: 16, height: 16).contentShape(Rectangle())
+          .frame(width: 16, height: 16).contentShape(Circle())
       }
       .opacity(modified ? 1 : 0).disabled(!modified).help("Back to \(format(neutral))")
     }
     .foregroundStyle(Ink.soft)
     .padding(.horizontal, 8).frame(height: 26)
     .background(
-      modified ? Ink.signal.opacity(0.07) : .white.opacity(0.03),
-      in: RoundedRectangle(cornerRadius: 6))
+      modified ? Ink.signal.opacity(0.08) : .white.opacity(0.04),
+      in: rounded(Radius.row)
+    )
+    .overlay(rounded(Radius.row).strokeBorder(Ink.signal.opacity(modified ? 0.3 : 0)))
   }
 
   /// Live top results for the current search, each with the reason it ranks where it does.
@@ -180,7 +183,7 @@ struct Ranking: View {
       )
       .font(.system(size: 11)).foregroundStyle(Ink.faint)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(8).background(.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
+      .padding(8).background(.white.opacity(0.03), in: rounded(Radius.row))
     } else {
       VStack(alignment: .leading, spacing: 2) {
         ForEach(Array(model.results.prefix(4).enumerated()), id: \.element.id) { index, row in
@@ -197,7 +200,7 @@ struct Ranking: View {
           }
           .padding(.horizontal, 8).padding(.vertical, 5)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
+          .background(.white.opacity(0.03), in: rounded(Radius.row))
           .animation(.easeOut(duration: 0.2), value: row.id)
         }
       }
