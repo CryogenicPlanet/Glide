@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Glide</string>
+<key>CFBundleIdentifier</key><string>local.glide.dev</string>
+<key>CFBundleName</key><string>Glide</string>
+<key>CFBundleIconFile</key><string>Glide.icns</string>
+<key>LSUIElement</key><true/>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSContactsUsageDescription</key><string>Match local Messages addresses to names for chat search.</string>
+<key>NSAppleEventsUsageDescription</key><string>Find and focus tabs in the browser you enable.</string>
+</dict></plist>

@@ -1,0 +1,62 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export CLANG_MODULE_CACHE_PATH="$PWD/.build/cache"
+mode=${1:---install}
+case "$mode" in
+  --build|--install|--migrate-signing) ;;
+  *) echo "Usage: ./dev [--build|--install|--migrate-signing]" >&2; exit 2 ;;
+esac
+
+# Never register a second app. Sign a temporary payload and check it before
+# exchanging its Contents with the one installed bundle.
+swift build --disable-sandbox
+identities=$(security find-identity -v -p codesigning | awk '/"Apple Development:/{print $2}')
+identity=${GLIDE_SIGN_IDENTITY:-$identities}
+if [[ ! "$identity" =~ ^[0-9A-Fa-f]{40}$ ]] || ! grep -iqx "$identity" <<<"$identities"; then
+  echo "Select one valid Apple Development identity via GLIDE_SIGN_IDENTITY (SHA-1)." >&2
+  exit 1
+fi
+stage=$(mktemp -d "$PWD/.build/sign.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+payload="$stage/Glide.bundle"
+mkdir -p "$payload/Contents/"{MacOS,Resources}
+cp Info.plist "$payload/Contents/"
+cp Tabs.js Assets/Glide.icns "$payload/Contents/Resources/"
+cp .build/debug/Glide "$payload/Contents/MacOS/"
+codesign --force --sign "$identity" --identifier local.glide.dev "$payload"
+codesign --verify --strict "$payload"
+requirement() { codesign -d -r- "$1" 2>&1 | sed -n 's/^# //;s/^designated => //p'; }
+next=$(requirement "$payload")
+[[ "$next" == *'identifier "local.glide.dev"'* && "$next" == *'anchor apple generic'* && "$next" != *cdhash* ]] || {
+  echo "Missing stable signing requirement" >&2; exit 1
+}
+if [[ -d Glide.app ]]; then
+  codesign --verify --strict Glide.app
+  previous=$(requirement Glide.app)
+  if [[ "$previous" == cdhash* ]]; then
+    metadata=$(codesign -dv Glide.app 2>&1)
+    grep -qx 'Signature=adhoc' <<<"$metadata" && grep -qx 'Identifier=local.glide.dev' <<<"$metadata" || {
+      echo "Unexpected installed identity. Refusing migration." >&2; exit 1
+    }
+    if [[ "$mode" != --migrate-signing && "$mode" != --build ]]; then
+      echo "Ad hoc installation. A one-time ./dev --migrate-signing may require fresh consent." >&2
+      exit 1
+    fi
+    # Check the previous executable under the new identity without touching it.
+    cp Glide.app/Contents/MacOS/Glide "$stage/previous"
+    codesign -f -s "$identity" --identifier local.glide.dev "$stage/previous"
+    prior="$stage/previous"
+    previous=$(requirement "$prior")
+  else
+    prior=Glide.app
+  fi
+  codesign --verify --strict -R="$previous" "$payload"
+  codesign --verify --strict -R="$next" "$prior"
+  echo "Verified mutual signing requirements."
+fi
+if [[ "$mode" == --build ]]; then exit 0; fi
+swift Tools/Install.swift "$payload" "$PWD/Glide.app"
+touch Glide.app
+codesign --verify --strict Glide.app
+open -g "$PWD/Glide.app" --args --background
