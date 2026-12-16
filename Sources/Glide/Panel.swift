@@ -4,22 +4,14 @@ import SwiftUI
 
 final class Palette: NSPanel {
   weak var model: Model?
-  private var keyboard = false
   /// Anchored edge. The panel opens on the cursor's half of the active screen and grows away from that edge.
   private var trailing = false
-  override var canBecomeKey: Bool { keyboard }
+  override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
-  func present(pointer: Bool) {
+  func present() {
     guard let model else { return }
-    // Pointer → keyboard while visible keeps the panel where it is, so the eye does not have to chase it.
-    if isVisible && keyboard == false && !pointer {
-      keyboard = true
-      makeKeyAndOrderFront(nil)
-      return
-    }
     orderOut(nil)
-    keyboard = !pointer
     let cursor = NSEvent.mouseLocation
     guard
       let frame = (NSScreen.screens.first { $0.frame.contains(cursor) } ?? NSScreen.main)?
@@ -35,7 +27,7 @@ final class Palette: NSPanel {
     // Borderless shadows follow content alpha; recompute so they trace the rounded glass.
     hasShadow = true
     invalidateShadow()
-    if pointer { orderFrontRegardless() } else { makeKeyAndOrderFront(nil) }
+    makeKeyAndOrderFront(nil)
   }
   func resize(_ size: CGSize) {
     guard isVisible, let bounds = screen?.visibleFrame else { return }
@@ -47,7 +39,7 @@ final class Palette: NSPanel {
     invalidateShadow()
   }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    guard keyboard, let model,
+    guard let model,
       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
     else { return super.performKeyEquivalent(with: event) }
     switch event.charactersIgnoringModifiers {
@@ -67,7 +59,7 @@ final class Palette: NSPanel {
     return true
   }
   override func sendEvent(_ event: NSEvent) {
-    if keyboard && event.type == .keyDown && event.keyCode == 53
+    if event.type == .keyDown && event.keyCode == 53
       && (firstResponder as? NSTextView)?.hasMarkedText() != true
     {
       model?.escape()
@@ -104,14 +96,11 @@ private enum Metric {
   static let pad: CGFloat = 6
   /// Well padding around result rows.
   static let inset: CGFloat = 4
-  static let key: CGFloat = 30
-  static let gap: CGFloat = 4
-  static let keys: CGFloat = 4 * key + 3 * gap + 12
   static let visibleRows = 6
   static let settings = CGSize(width: 440, height: 448)
   static let maximumHeight = max(
     settings.height,
-    bar + pad * 2 + keys + chips + CGFloat(visibleRows) * row + inset * 2 + foot)
+    bar + pad * 2 + chips + CGFloat(visibleRows) * row + inset * 2 + foot)
 }
 
 /// One concentric radius family. Each nested surface takes its parent's radius minus the gap
@@ -139,9 +128,8 @@ extension Model {
     if edit != nil { return CGSize(width: 400, height: Metric.bar + 146 + chrome) }
     let rows = shownRows
     let list = rows > 0 ? CGFloat(rows) * Metric.row + Metric.inset * 2 : 0
-    let keys = pointerOnly ? Metric.keys : 0
     return CGSize(
-      width: 420, height: Metric.bar + keys + Metric.chips + list + Metric.foot + chrome)
+      width: 420, height: Metric.bar + Metric.chips + list + Metric.foot + chrome)
   }
 }
 
@@ -177,6 +165,7 @@ func hue(_ source: Source?) -> Color {
   case .chrome: Color(red: 0.56, green: 0.74, blue: 0.98)
   case .windows: Color(red: 0.42, green: 0.80, blue: 0.58)
   case .agents: Color(red: 0.71, green: 0.62, blue: 0.95)
+  case .email: Color(red: 0.43, green: 0.83, blue: 0.91)
   case .chats: Color(red: 0.98, green: 0.86, blue: 0.42)
   case nil: Ink.faint
   }
@@ -315,7 +304,6 @@ struct Panel: View {
   @FocusState var focus: Bool
   @FocusState var naming: Bool
   @Environment(\.accessibilityReduceTransparency) private var solid
-  @State private var numbers = false
   @State private var page = SettingsPage.sources
   @State private var hovered: String?
   /// Alias as it was when the editor opened, so the user sees what Save or Clear replaces.
@@ -337,7 +325,6 @@ struct Panel: View {
         alias(edit).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
           .well().padding(.top, Metric.pad)
       } else {
-        if model.pointerOnly { keys.frame(height: Metric.keys) }
         chips.frame(height: Metric.chips)
         if model.shownRows > 0 {
           matches.frame(height: CGFloat(model.shownRows) * Metric.row)
@@ -369,13 +356,11 @@ struct Panel: View {
     .buttonStyle(.plain).environment(\.colorScheme, .dark).tint(Ink.signal)
     .onChange(of: model.size) { _, size in model.panel?.resize(size) }
     .onChange(of: model.generation) {
-      focus = !model.pointerOnly
-      numbers = false
+      focus = true
       hovered = nil
     }
-    .onChange(of: model.pointerOnly) { _, pointer in if !pointer { focus = true } }
     // Leaving a subpage returns the caret to the search field.
-    .onChange(of: model.subpage) { _, open in if !open && !model.pointerOnly { focus = true } }
+    .onChange(of: model.subpage) { _, open in if !open { focus = true } }
   }
 
   // MARK: Bar
@@ -387,18 +372,7 @@ struct Panel: View {
         Text(model.preview ? "Model preview" : model.settings ? "Settings" : "Alias")
           .font(.system(size: 13, weight: .semibold))
         Spacer()
-        if !model.pointerOnly { Hint(keys: ["esc"], label: "back").font(mono) }
-      } else if model.pointerOnly {
-        mark
-        Text(model.query.isEmpty ? "Tap letters to search" : model.query)
-          .font(.system(size: 15))
-          .foregroundStyle(model.query.isEmpty ? Ink.faint : Ink.text)
-          .lineLimit(1).truncationMode(.head)
-        Spacer(minLength: 4)
-        if model.loading { ProgressView().controlSize(.mini).help("Still searching sources") }
-        icon("keyboard", "Type with the keyboard (⌃⌥G)") { model.useKeyboard() }
-        ranking
-        icon("gearshape", "Sources and access") { openSettings(.sources) }
+        Hint(keys: ["esc"], label: "back").font(mono)
       } else {
         mark
         TextField(
@@ -422,7 +396,7 @@ struct Panel: View {
         ranking
         icon("gearshape", "Settings (⌘,)") { openSettings(.sources) }
       }
-      if !model.subpage && (!model.query.isEmpty || model.pointerOnly) {
+      if !model.subpage && !model.query.isEmpty {
         icon("arrow.clockwise", "Refresh (⌘R)") { model.refresh(rescan: true) }
       }
       icon("xmark", "Close") { model.hide() }
@@ -469,14 +443,14 @@ struct Panel: View {
 
   // MARK: Filter chips
 
-  /// Chips show the literal prefix they type, so the pointer teaches the keyboard syntax.
+  /// Chips use the same prefixes as typed queries.
   var chips: some View {
     let active = model.filter.prefix
     return VStack(alignment: .leading, spacing: 5) {
       ForEach(
         [
           ["all", "apps", "chats", "windows", "arc", "chrome", "files"],
-          ["agents", "t3", "codex", "claude", "rex", "neon"],
+          ["agents", "t3", "codex", "claude", "rex", "neon", "email"],
         ], id: \.self
       ) { keys in
         HStack(spacing: 4) {
@@ -484,7 +458,7 @@ struct Panel: View {
             let on = scope.key == active
             Button {
               model.query = model.filter.applying(on ? nil : scope.key)
-              if !model.pointerOnly { focus = true }
+              focus = true
             } label: {
               HStack(spacing: 4) {
                 if scope.key != nil {
@@ -515,51 +489,6 @@ struct Panel: View {
     .disabled(model.opening)
   }
 
-  // MARK: Pointer keys
-
-  /// Fixed rows with fixed widths: switching to digits never moves a key under the pointer.
-  var keys: some View {
-    let lines =
-      numbers
-      ? ["1234567890", "-./:@#_+?", "&=,!()'\"*"] : ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-    return VStack(spacing: Metric.gap) {
-      ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-        HStack(spacing: Metric.gap) {
-          ForEach(Array(line.enumerated()), id: \.offset) { _, ch in
-            key(String(ch), width: 34) { model.query.append(ch) }
-          }
-        }.frame(maxWidth: .infinity)
-      }
-      HStack(spacing: Metric.gap) {
-        key(numbers ? "abc" : "123", width: 50, quiet: true) { numbers.toggle() }
-        key(":", width: 34) { model.query += ":" }
-        key("space", width: 142, quiet: true) { model.query += " " }
-        key("⌫", width: 56, quiet: true) {
-          if !model.query.isEmpty { model.query.removeLast() }
-        }
-        key("clear", width: 64, quiet: true) { model.query = "" }
-      }.frame(maxWidth: .infinity)
-    }
-    .padding(.top, 8).padding(.bottom, 4)
-    .disabled(model.opening)
-  }
-
-  func key(_ text: String, width: CGFloat, quiet: Bool = false, action: @escaping () -> Void)
-    -> some View
-  {
-    Button(action: action) {
-      Text(text)
-        .font(.system(size: quiet ? 11 : 14, weight: .medium, design: .monospaced))
-        .foregroundStyle(quiet ? Ink.soft : Ink.text)
-        .frame(width: width, height: Metric.key)
-        .background(
-          solid ? Ink.well : Ink.well.opacity(quiet ? 0.4 : 0.55), in: rounded(Radius.control)
-        )
-        .overlay(rounded(Radius.control).strokeBorder(.white.opacity(quiet ? 0.07 : 0.10)))
-        .contentShape(rounded(Radius.control))
-    }
-  }
-
   // MARK: Results
 
   @ViewBuilder var matches: some View {
@@ -588,7 +517,10 @@ struct Panel: View {
                 line(row, row.id == current)
               }
               .id(row.id)
-              .help(model.explanation(for: row))
+              .help(
+                (model.source(of: row) == .email ? row.detail + "\n" : "")
+                  + model.explanation(for: row)
+              )
               .onHover { inside in
                 if inside { hovered = row.id } else if hovered == row.id { hovered = nil }
               }
@@ -652,15 +584,16 @@ struct Panel: View {
             .foregroundStyle(tag.color)
             .padding(.horizontal, 5).frame(height: 14)
             .background(tag.color.opacity(0.15), in: Capsule())
-          Text(row.detail).font(.system(size: 10.5, design: .monospaced))
-            .foregroundStyle(selected ? Ink.text.opacity(0.75) : Ink.faint).lineLimit(1)
-            .truncationMode(.middle)
+          Text(row.detail).font(
+            .system(size: 10.5, design: source == .email ? .default : .monospaced)
+          )
+          .foregroundStyle(selected ? Ink.text.opacity(0.75) : Ink.faint).lineLimit(1)
+          .truncationMode(.middle)
         }
       }
       Spacer(minLength: 4)
       if hover && editable(row) {
         Button {
-          if model.pointerOnly { model.useKeyboard() }
           model.selectedID = row.id
           model.editAlias()
         } label: {
@@ -672,7 +605,7 @@ struct Panel: View {
       }
       HStack(spacing: 4) {
         Text(row.action.lowercased()).font(mono)
-        if selected && !model.pointerOnly { Cap(text: "↵") }
+        if selected { Cap(text: "↵") }
       }.foregroundStyle(selected ? Ink.signal : Ink.faint)
     }
     .padding(.leading, 10).padding(.trailing, 8)
@@ -704,8 +637,6 @@ struct Panel: View {
         if !model.query.isEmpty && blocked.isEmpty && !model.loading {
           Text(model.results.count == 1 ? "1 result" : "\(model.results.count) results")
             .foregroundStyle(Ink.soft)
-        } else if model.pointerOnly && blocked.isEmpty && !model.loading {
-          Text("Pointer mode").foregroundStyle(Ink.soft)
         }
         if model.loading && blocked.isEmpty {
           Text("Loading…").foregroundStyle(Ink.signal.opacity(0.9))
@@ -731,18 +662,14 @@ struct Panel: View {
         }
       }
       Spacer(minLength: 6)
-      if model.pointerOnly {
-        Hint(keys: ["⌃⌥G"], label: "type")
-      } else {
-        HStack(spacing: 8) {
-          Hint(keys: ["↑", "↓"], label: "")
-          Hint(keys: ["↵"], label: "open", enabled: model.selected != nil)
-          Hint(keys: ["⌘L"], label: "alias", enabled: model.canEdit)
-            .help(
-              model.canEdit ? "Alias the selected row" : "Aliases work on apps, agents and chats")
-          Hint(keys: ["esc"], label: "")
-        }.fixedSize()
-      }
+      HStack(spacing: 8) {
+        Hint(keys: ["↑", "↓"], label: "")
+        Hint(keys: ["↵"], label: "open", enabled: model.selected != nil)
+        Hint(keys: ["⌘L"], label: "alias", enabled: model.canEdit)
+          .help(
+            model.canEdit ? "Alias the selected row" : "Aliases work on apps, agents and chats")
+        Hint(keys: ["esc"], label: "")
+      }.fixedSize()
     }
     .font(mono).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10)
   }
@@ -839,7 +766,7 @@ struct Panel: View {
     } label: {
       HStack(spacing: 5) {
         Text(title).font(.system(size: 12, weight: on ? .semibold : .medium))
-        if !model.pointerOnly { Cap(text: "⌘\(shortcut)").opacity(0.75) }
+        Cap(text: "⌘\(shortcut)").opacity(0.75)
       }
       .foregroundStyle(on ? Ink.desk : Ink.soft)
       .padding(.horizontal, 10).frame(height: 26)

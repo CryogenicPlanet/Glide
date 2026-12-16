@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import Contacts
+import MailIndex
 import Search
 
 extension Source {
@@ -82,6 +83,28 @@ extension Source {
     do {
       report["Files"] = "\(try await FileLookup().find("HANDOFF.md").count) filename matches"
     } catch { report["Files"] = "Spotlight unavailable" }
+    if let term = ProcessInfo.processInfo.environment["GLIDE_AUDIT_EMAIL"], !term.isEmpty {
+      do {
+        let result = try await MailIndex().search(term)
+        let rows = result.threads.map { Model.emailEntry($0, query: term) }
+        let scoped = SearchQuery("email: " + term).find(in: [.email: rows])
+        var mixed = groups
+        mixed[.email] = rows
+        let ids = Set(rows.map(\.id))
+        let root = SearchQuery(term).find(in: mixed, weights: model.weights).filter {
+          ids.contains($0.id)
+        }
+        report["Email"] =
+          "\(result.accounts) accounts · \(result.skipped) skipped · \(scoped.count) scoped · \(root.count) mixed"
+        report["Email routes"] = String(
+          result.threads.allSatisfy {
+            $0.link.pathComponents.count == 4 && $0.link.pathComponents[1] == $0.account
+          }
+            && NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.superhuman.electron")
+              != nil
+        )
+      } catch { report["Email"] = "unavailable" }
+    }
     let usage = Usage()
     var boosts: [String: Int] = [:]
     for row in groups.values.joined() {
@@ -131,7 +154,7 @@ extension Source {
         before.map(\.id) == after.prefix(before.count).map(\.id))
     }
     let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("local.glide.dev")
+      .appendingPathComponent(Bundle.main.bundleIdentifier ?? "local.glide.dev")
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? JSONEncoder().encode(report).write(
       to: dir.appendingPathComponent("availability.json"), options: .atomic)

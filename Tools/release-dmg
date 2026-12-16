@@ -1,0 +1,68 @@
+#!/bin/bash
+# Build a universal distribution image without updating or launching the development app.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=${1:-}
+build=${2:-}
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$build" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Usage: Tools/release-dmg VERSION BUILD_NUMBER [--unnotarized]" >&2
+  exit 2
+fi
+if [[ ${3:-} == --unnotarized ]]; then
+  signing=(-s - --timestamp=none)
+else
+  : "${GLIDE_DEVELOPER_ID:?Specify a Developer ID Application identity or pass --unnotarized}"
+  : "${GLIDE_NOTARY_PROFILE:?Specify the notarytool keychain profile}"
+  signing=(-s "$GLIDE_DEVELOPER_ID" --timestamp)
+fi
+mkdir -p .build/dist
+stage=$(mktemp -d "$PWD/.build/release.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/image/Glide.app"
+mkdir -p "$app/Contents/"{MacOS,Resources}
+binary="$app/Contents/MacOS/Glide"
+for arch in arm64 x86_64; do
+  options=(--disable-sandbox -c release --triple "$arch-apple-macosx14.0")
+  swift build "${options[@]}" --product Glide -Xswiftc -gnone -Xswiftc -file-prefix-map -Xswiftc "$PWD=."
+  cp "$(swift build "${options[@]}" --show-bin-path)/Glide" "$stage/$arch"
+done
+xcrun lipo -create "$stage/arm64" "$stage/x86_64" -output "$binary"
+xcrun lipo "$binary" -verify_arch arm64 x86_64
+xcrun strip -S -x "$binary"
+plist="$app/Contents/Info.plist"
+cp Info.plist "$plist"
+plutil -replace CFBundleIdentifier -string com.github.cryogenicplanet.Glide "$plist"
+plutil -insert CFBundleShortVersionString -string "$version" "$plist"
+plutil -insert CFBundleVersion -string "$build" "$plist"
+plutil -insert LSMinimumSystemVersion -string 14.0 "$plist"
+cp Tabs.js Assets/Glide.icns "$app/Contents/Resources/"
+codesign --force "${signing[@]}" --options runtime --entitlements Tools/Release.entitlements "$app"
+codesign --verify --strict --all-architectures "$app"
+ln -s /Applications "$stage/image/Applications"
+cat > "$stage/image/Install Glide.txt" <<'TXT'
+Drag Glide into Applications, eject this disk, then open Glide from Applications.
+Press Control–Option–G to search or click Glide in the menu bar.
+Use Command–Comma in Glide to check optional source permissions.
+
+Help and source code
+https://github.com/CryogenicPlanet/Glide
+TXT
+if [[ ${3:-} == --unnotarized ]]; then
+  cat >> "$stage/image/Install Glide.txt" <<'TXT'
+
+This build is not notarized by Apple. If macOS blocks it, review the release
+and Apple's guidance before deciding whether to use Open Anyway.
+https://support.apple.com/en-us/102445
+TXT
+fi
+dmg="$stage/Glide.dmg"
+hdiutil create -quiet -fs HFS+ -format UDZO -volname Glide -srcfolder "$stage/image" "$dmg"
+if [[ ${3:-} != --unnotarized ]]; then
+  codesign --force "${signing[@]}" "$dmg"
+  xcrun notarytool submit "$dmg" --keychain-profile "$GLIDE_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$dmg"
+  xcrun stapler validate "$dmg"
+fi
+hdiutil verify -quiet "$dmg"
+mv "$dmg" .build/dist/Glide.dmg
+(cd .build/dist && shasum -a 256 Glide.dmg | tee Glide.dmg.sha256)

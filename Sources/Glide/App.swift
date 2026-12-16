@@ -1,6 +1,7 @@
 import Carbon
 import Contacts
 import CryptoKit
+import MailIndex
 import Search
 import SwiftUI
 
@@ -52,7 +53,6 @@ func catalog() -> [Entry] {
     return filter.explanation(
       for: item, source: source, usage: boosts[item.id] ?? 0, weights: weights, now: rankedAt)
   }
-  @Published var pointerOnly = true
   @Published var opening = false
   @Published var pending = Set<Source>()
   @Published var windowsAccess: Availability = .checking
@@ -92,6 +92,7 @@ func catalog() -> [Entry] {
       guard query != oldValue else { return }
       selectedID = nil
       error = nil
+      scheduleMail()
       scheduleFiles()
       rank()
     }
@@ -163,6 +164,71 @@ func catalog() -> [Entry] {
 
   private var usage = Usage()
   private var boosts: [String: Int] = [:]
+  private let mail = MailIndex()
+  private var mailTask: Task<Void, Never>?
+  private var mailLinks: [String: URL] = [:]
+  @Published private(set) var mailStatus = SourceAccess("Email", .unknown, "Superhuman")
+  private func scheduleMail() {
+    mailTask?.cancel()
+    pending.remove(.email)
+    notes[.email] = nil
+    mailLinks.removeAll()
+    for row in groups.removeValue(forKey: .email) ?? [] {
+      owners[row.id] = nil
+      boosts[row.id] = nil
+    }
+    let search = filter
+    guard search.source == .email || (search.source == nil && search.text.count >= 3) else {
+      return
+    }
+    guard MailIndex.supports(search.text) else {
+      if search.source == .email { notes[.email] = "Enter up to 32 words or clear to browse" }
+      return
+    }
+    let epoch = generation
+    pending.insert(.email)
+    mailTask = Task {
+      do {
+        try await Task.sleep(for: .milliseconds(130))
+        let result = try await mail.search(search.text)
+        guard epoch == generation, !Task.isCancelled else { return }
+        pending.remove(.email)
+        let available = result.accounts > 0
+        let note =
+          !available
+          ? "No readable Superhuman inboxes"
+          : result.skipped > 0 ? "Some email caches unavailable" : ""
+        mailStatus = SourceAccess(
+          "Email", !available ? .unavailable : result.skipped > 0 ? .partial : .ready,
+          available ? "Superhuman · \(result.accounts) accounts" : "Superhuman")
+        let rows = result.threads.map { thread in
+          mailLinks[thread.id] = thread.link
+          return Self.emailEntry(thread, query: search.text)
+        }
+        merge(.email, rows, search.source == .email || result.skipped > 0 ? note : "")
+      } catch {
+        guard epoch == generation, !Task.isCancelled else { return }
+        pending.remove(.email)
+        mailStatus = SourceAccess("Email", .unavailable, "Superhuman")
+        notes[.email] = "Superhuman unavailable"
+      }
+    }
+  }
+
+  static func emailEntry(_ thread: MailThread, query: String) -> Entry {
+    let date =
+      Calendar.current.isDate(thread.date, equalTo: Date(), toGranularity: .year)
+      ? thread.date.formatted(.dateTime.month(.abbreviated).day())
+      : thread.date.formatted(.dateTime.month(.abbreviated).year())
+    let detail = [thread.account, thread.sender, date].filter { !$0.isEmpty }.joined(
+      separator: " · ")
+    // The local index has already matched this query, including body-only hits.
+    return Entry(
+      thread.id, thread.subject, detail, "Open",
+      URL(fileURLWithPath: "/Applications/Superhuman.app"), keywords: query, lastActive: thread.date
+    )
+  }
+
   private let files = FileLookup()
   private var fileTask: Task<Void, Never>?
   private func cancelFiles() {
@@ -225,18 +291,14 @@ func catalog() -> [Entry] {
     let next = (results.firstIndex { $0.id == selectedID } ?? 0) + delta
     if results.indices.contains(next) { selectedID = results[next].id }
   }
-  func useKeyboard() {
-    pointerOnly = false
-    panel?.present(pointer: false)
-  }
-  func show(pointer: Bool) {
-    pointerOnly = pointer
+  func show() {
     query = ""
     refresh()
-    panel?.present(pointer: pointer)
+    panel?.present()
   }
   private func interrupt() {
     cancelFiles()
+    mailTask?.cancel()
     generation += 1
     jobs.forEach { $0.cancel() }
     jobs = []
@@ -270,11 +332,12 @@ func catalog() -> [Entry] {
     usage.refresh()
     boosts = [:]
     pending = Set(Source.allCases)
+    scheduleMail()
     scheduleFiles()
     if rescan { apps = [] }
     rank()
     let epoch = generation
-    for source in Source.allCases where source != .files {
+    for source in Source.allCases where source != .files && source != .email {
       if let browser = source.browser,
         NSRunningApplication.runningApplications(withBundleIdentifier: browser).isEmpty
       {
@@ -309,7 +372,7 @@ func catalog() -> [Entry] {
   }
   func collect(_ source: Source) async throws -> ([Entry], String) {
     switch source {
-    case .files: return ([], "")  // Query-dependent Spotlight work is scheduled separately.
+    case .files, .email: return ([], "")  // Query-dependent Spotlight work is scheduled separately.
     case .apps:
       if apps.isEmpty {
         let list = await Task.detached { catalog() }.value
@@ -423,6 +486,7 @@ func catalog() -> [Entry] {
       return
     }
     guard let scope = owners[item.id] else { return }
+    let mailLink = mailLinks[item.id]
     opening = true
     action = Task {
       do {
@@ -449,6 +513,15 @@ func catalog() -> [Entry] {
           } else {
             throw LookupFailure("Invalid thread destination")
           }
+        } else if scope == .email {
+          guard let mailLink,
+            let app = NSWorkspace.shared.urlForApplication(
+              withBundleIdentifier: "com.superhuman.electron")
+          else {
+            throw LookupFailure("Open Superhuman and refresh email.")
+          }
+          _ = try await NSWorkspace.shared.open(
+            [mailLink], withApplicationAt: app, configuration: .init())
         } else if scope == .files {
           guard FileManager.default.fileExists(atPath: item.url.path) else {
             throw LookupFailure("File moved or deleted. Refresh to retry.")
@@ -478,7 +551,7 @@ func catalog() -> [Entry] {
 @MainActor final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func windowDidResignKey(_ notification: Notification) {
     Task { @MainActor in
-      if window.isVisible && !window.isKeyWindow && !model.pointerOnly && !model.opening
+      if window.isVisible && !window.isKeyWindow && !model.opening
         && !model.preview && !model.settings
       {
         model.hide()
@@ -487,10 +560,10 @@ func catalog() -> [Entry] {
   }
   let model = Model()
   var window: Palette!
-  var keys: [EventHotKeyRef] = []
+  var hotKey: EventHotKeyRef?
   let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   @objc func toggle() {
-    if window.isVisible { model.hide() } else { model.show(pointer: true) }
+    if window.isVisible { model.hide() } else { model.show() }
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
     if CommandLine.arguments.contains("--audit") {
@@ -521,7 +594,7 @@ func catalog() -> [Entry] {
     icon?.accessibilityDescription = "Glide"
     status.button?.image =
       icon ?? NSImage(systemSymbolName: "scope", accessibilityDescription: "Glide")
-    status.button?.toolTip = "Glide · Click for pointer search · Type with ⌃⌥G"
+    status.button?.toolTip = "Glide · Search (⌃⌥G)"
     status.button?.target = self
     status.button?.action = #selector(toggle)
     var event = EventTypeSpec(
@@ -535,41 +608,24 @@ func catalog() -> [Entry] {
             event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
             MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr
         else { return OSStatus(eventNotHandledErr) }
-        let pointer = key.id == 2
-        MainActor.assumeIsolated {
-          guard let delegate = NSApp.delegate as? Delegate else { return }
-          if pointer {
-            delegate.toggle()
-          } else if delegate.window.isVisible && delegate.model.pointerOnly {
-            delegate.model.useKeyboard()
-          } else if delegate.window.isKeyWindow {
-            delegate.model.hide()
-          } else {
-            delegate.model.show(pointer: false)
-          }
-        }
+        guard key.signature == 0x474c_4944, key.id == 1 else { return OSStatus(eventNotHandledErr) }
+        MainActor.assumeIsolated { (NSApp.delegate as? Delegate)?.toggle() }
         return noErr
       }, 1, &event, nil, nil)
-    for id: UInt32 in [1, 2] {
-      var ref: EventHotKeyRef?
-      let modifiers = controlKey | optionKey | (id == 2 ? shiftKey : 0)
-      if RegisterEventHotKey(
-        UInt32(kVK_ANSI_G), UInt32(modifiers), EventHotKeyID(signature: 0x474c_4944, id: id),
-        GetApplicationEventTarget(), 0, &ref) == noErr, let ref
-      {
-        keys.append(ref)
-      }
-    }
+    let registered = RegisterEventHotKey(
+      UInt32(kVK_ANSI_G), UInt32(controlKey | optionKey),
+      EventHotKeyID(signature: 0x474c_4944, id: 1),
+      GetApplicationEventTarget(), 0, &hotKey)
     if CommandLine.arguments.contains("--request-access") {
       Task { await Access.request() }
     } else if !CommandLine.arguments.contains("--background") {
-      model.show(pointer: false)
+      model.show()
     }
-    if keys.count != 2 { model.error = "Shortcut busy · use the menu bar" }
+    if registered != noErr { model.error = "Shortcut busy · use the menu bar" }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    model.show(pointer: false)
+    model.show()
     return false
   }
 }

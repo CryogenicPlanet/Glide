@@ -48,7 +48,7 @@ public struct Entry: Identifiable, Sendable {
   public static func find(_ entries: [Self], _ query: String) -> [Self] {
     SearchQuery.rank([(.apps, entries)], query: query, usage: [:])
   }
-  fileprivate func match(_ query: String, terms: [Substring]) -> Match? {
+  fileprivate func match(_ query: String, terms: [Substring], joined: String?) -> Match? {
     if query.isEmpty { return .browse }
     if nickname == query { return .nickname }
     if aliases.contains(query) { return .alias }
@@ -57,7 +57,21 @@ public struct Entry: Identifiable, Sendable {
       return name.dropFirst(query.count).first.map { $0.isLetter || $0.isNumber } == true
         ? .prefix : .firstWord
     }
+    // A split identifier can be one title word ("arc mod" → "ArcModAgent").
+    // Require a word boundary so "search models" never gets the same boost.
+    if let joined, name.contains(joined),
+      name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: {
+        $0.hasPrefix(joined)
+      })
+    {
+      return .compound
+    }
     if name.contains(query) {
+      if terms.count > 1, let range = name.range(of: query),
+        let previous = name[..<range.lowerBound].last, !previous.isLetter && !previous.isNumber
+      {
+        return .phrase
+      }
       let words = name.split { !$0.isLetter && !$0.isNumber }
       if words.contains(Substring(query)) { return .word }
       return words.contains { $0.hasPrefix(query) } ? .wordPrefix : .substring
@@ -90,6 +104,8 @@ private enum Match: Int {
   case combined = 370
   case wordPrefix = 410
   case prefix = 480
+  case compound = 540
+  case phrase = 550
   case word = 560
   case firstWord = 600
   case exact = 640
@@ -97,6 +113,7 @@ private enum Match: Int {
   case nickname = 1600
   var label: String {
     switch self {
+    case .compound: "joined title prefix"
     case .wordPrefix: "word prefix"
     case .firstWord: "first word"
     case .combined: "title + detail"
@@ -115,6 +132,7 @@ public enum Source: String, CaseIterable, Sendable {
   case agents = "Agents"
   case chats = "Chats"
   case files = "Files"
+  case email = "Email"
 }
 
 public struct SearchQuery: Sendable {
@@ -185,14 +203,21 @@ public struct SearchQuery: Sendable {
       scopedTool: tool)
   }
 
+  private static func joinedIdentifier(_ terms: [Substring]) -> String? {
+    guard terms.count > 1, terms.allSatisfy({ $0.allSatisfy { $0.isLetter || $0.isNumber } })
+    else { return nil }
+    return terms.joined()
+  }
+
   public func explanation(
     for entry: Entry, source: Source, usage: Int, weights: RankingWeights, now: Date = Date()
   ) -> String {
     let q = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
     let provider = q.isEmpty ? tool : AgentTool(rawValue: q == "t3 code" ? "t3" : q)
+    let terms = q.split(whereSeparator: { $0.isWhitespace })
     guard
       let result = Self.score(
-        entry, source, q, q.split(whereSeparator: { $0.isWhitespace }), provider, usage, weights,
+        entry, source, q, terms, Self.joinedIdentifier(terms), provider, usage, weights,
         now, explaining: true)
     else { return "" }
     return result.explanation
@@ -218,11 +243,13 @@ public struct SearchQuery: Sendable {
   }
 
   private static func score(
-    _ entry: Entry, _ source: Source, _ q: String, _ terms: [Substring], _ provider: AgentTool?,
+    _ entry: Entry, _ source: Source, _ q: String, _ terms: [Substring], _ joined: String?,
+    _ provider: AgentTool?,
     _ usage: Int, _ weights: RankingWeights, _ now: Date, explaining: Bool = false
   ) -> Score? {
     let owned = provider != nil && entry.tool == provider
-    guard let match = entry.match(q, terms: terms) ?? (owned ? .metadata : nil) else { return nil }
+    guard let match = entry.match(q, terms: terms, joined: joined) ?? (owned ? .metadata : nil)
+    else { return nil }
     if match == .nickname { return Score(base: 2000, reason: "Exact alias", weak: false) }
     let weak = match.rawValue <= Match.substring.rawValue && match != .browse
     var result = Score(
@@ -270,10 +297,26 @@ public struct SearchQuery: Sendable {
         if entry.active { result.active = weights.scale(280, by: weights.activity) }
       } else {
         result.base += 55
+        // AX focus is per application. Use it only for a strong title match
+        // in an agent window, never for a browser label or incidental substring.
+        if entry.tool != nil && entry.active && match.rawValue >= Match.wordPrefix.rawValue {
+          result.active = weights.scale(140, by: weights.activity)
+          if explaining { result.reason = "Focused window · " + match.label }
+        }
       }
     case .apps:
       result.base += 15
       if entry.active { result.active = weights.scale(30, by: weights.activity) }
+    case .email:
+      // Full-text hits are broad. A matching subject or sender is stronger evidence.
+      if match == .metadata || match == .combined {
+        let sender = entry.detail.lowercased().contains(q)
+        result.base = sender ? 330 : match == .metadata ? 90 : 220
+        if explaining { result.reason = sender ? "Email sender or account" : "Email index" }
+      }
+      let age = entry.lastActive.map { now.timeIntervalSince($0) } ?? .infinity
+      result.recent = weights.scale(
+        age < 86400 ? 95 : age < 604800 ? 70 : age < 2_592_000 ? 40 : 0, by: weights.recency)
     case .files:
       result.base /= 10
       result.learned /= 4
@@ -290,22 +333,30 @@ public struct SearchQuery: Sendable {
     let q = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
     let terms = q.split(whereSeparator: { $0.isWhitespace })
     let provider = q.isEmpty ? scopedTool : AgentTool(rawValue: q == "t3 code" ? "t3" : q)
-    var matches: [(score: Int, entry: Entry, limited: Bool)] = []
+    let joined = joinedIdentifier(terms)
+    var matches: [(score: Int, entry: Entry, limited: Bool, email: Bool)] = []
+
     for (source, entries) in groups {
       for entry in entries {
         guard
-          let result = score(entry, source, q, terms, provider, usage[entry.id] ?? 0, weights, now)
+          let result = score(
+            entry, source, q, terms, joined, provider, usage[entry.id] ?? 0, weights, now)
         else { continue }
         let limited =
           mixed && source == .agents && (result.weak || provider != nil) && entry.nickname != q
-        matches.append((result.total, entry, limited))
+        matches.append((result.total, entry, limited, mixed && source == .email))
       }
     }
+    var mailCount = 0
     var repeated = 0
     return matches.sorted {
       if $0.score != $1.score { return $0.score > $1.score }
       return ($0.entry.lastActive ?? .distantPast) > ($1.entry.lastActive ?? .distantPast)
     }.compactMap { result in
+      if result.email {
+        mailCount += 1
+        if mailCount > 3 { return nil }
+      }
       if result.limited {
         repeated += 1
         if repeated > 3 { return nil }

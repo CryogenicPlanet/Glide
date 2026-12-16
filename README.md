@@ -2,15 +2,27 @@
 
 # Glide
 
-Press **⌃⌥G** to find a browser tab, window, conversation, coding session, app or file on your Mac. Type a few letters, check the highlighted destination, and press **Return**.
+Press **⌃⌥G** to find a browser tab, window, conversation, email, coding session, app or file on your Mac. Type a few letters, check the highlighted destination, and press **Return**.
 
 Glide lives in the menu bar. Search runs locally and works without an API key.
 
 <p align="center"><img src="docs/search.png" width="420" alt="Glide search for T3 with a live window, a running session, the app and an older result"></p>
 
+## Install on macOS
+
+**[Download Glide.dmg](https://github.com/CryogenicPlanet/Glide/releases/latest/download/Glide.dmg)** · macOS 14 or later · Apple silicon and Intel · [Release notes and checksum](https://github.com/CryogenicPlanet/Glide/releases/latest)
+
+**Glide 0.1.0 is not notarized by Apple.** macOS may block the first launch. Only proceed if you trust this release. You don’t need Xcode, an Apple Developer account or a Glide login to use the download.
+
+1. Open the DMG and drag **Glide** into **Applications**. Eject the disk image.
+2. Open **Applications → Glide**. If macOS can’t verify the developer, review [Apple’s guidance](https://support.apple.com/en-us/102445). If you choose to continue, go to **System Settings → Privacy & Security → Open Anyway** and confirm.
+3. Press **Control–Option–G**, type `Finder`, and press Return. Glide lives in the menu bar and stays out of the Dock.
+
+The search panel works without granting every permission. Open **⌘, → Sources** to enable optional integrations.
+
 ## Install from source
 
-You’ll need **macOS 14 or later**, **Xcode with Swift 6.2 or later**, and an **Apple Development** signing identity. There are no third-party Swift packages. The installer builds and signs Glide on your Mac. This repository doesn’t provide a notarized download.
+You’ll need **macOS 14 or later**, **Xcode with Swift 6.2 or later**, and an **Apple Development** signing identity. There are no third-party Swift packages. The installer builds and signs Glide on your Mac.
 
 1. Open Xcode once to finish setup. Run `swift --version` in Terminal to check the active toolchain.
 2. Run `security find-identity -v -p codesigning`. If you don’t see an Apple Development identity, open **Xcode → Settings → Accounts**, sign in, select your team, then choose **Manage Certificates → + → Apple Development**. See [Apple’s signing guide](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates).
@@ -36,6 +48,7 @@ Glide starts in the background from **Glide.app inside the checkout**. Look for 
 | `chats: alex` | Direct conversations in Messages and Beeper |
 | `t3:`, `codex:`, `claude:`, `rex:` | Sessions and windows for one tool |
 | `neon:` | Antigravity sessions in T3 Code |
+| `email: budget` | Superhuman threads across locally cached inboxes. Use `email:` alone for recent mail. |
 | `files: proposal` | Spotlight filename matches to reveal in Finder |
 | `new` | Shortcuts to create a text file, start a chat or open a coding session |
 
@@ -49,14 +62,13 @@ Click a chip to change scope without retyping. Choose **All** to clear the filte
 | ⌘, | Open settings, then ⌘1 for Sources or ⌘2 for Ranking |
 | ⌘R | Refresh sources |
 | Esc | Go back or dismiss search |
-| ⌃⌥⇧G | Open the pointer-only keypad, also available from the menu bar icon |
 | ⌘Q | Quit while keyboard search is open |
 
-Keyboard mode takes keyboard focus. Pointer mode lets you click letters while another app keeps keyboard focus. Opening a destination intentionally switches to it.
+Click the menu bar icon or press ⌃⌥G to type. Glide takes keyboard focus while the panel is open.
 
 ## Enable the sources you want
 
-Start with app search. Open **Settings → Sources** to see which integrations are available. Choose **Grant…** only for sources you want, then **Recheck sources**. macOS may ask you to quit and reopen Glide. When you need to select the app in System Settings, choose the `Glide.app` inside this checkout.
+Start with app search. Open **Settings → Sources** to see which integrations are available. Choose **Grant…** only for sources you want, then **Recheck sources**. macOS may ask you to quit and reopen Glide. When you need to select the app in System Settings, choose the copy you run, usually `/Applications/Glide.app`.
 
 | Source | What it uses |
 | --- | --- |
@@ -65,6 +77,7 @@ Start with app search. Open **Settings → Sources** to see which integrations a
 | Messages | Full Disk Access to read local conversation metadata. This is a broad macOS permission. Contacts is optional for resolving names. |
 | Beeper | The local desktop index, or an optional session-only token for Beeper’s local API |
 | Coding sessions | Local indexes and installed tools. Some integrations expect specific app names and database versions, including T3 Code Nightly. |
+| Email | Superhuman Desktop’s local cache. Sign in and let Superhuman sync first. |
 | Files | Spotlight in your home folder, starting at two characters |
 
 ## Tune the order
@@ -75,13 +88,15 @@ Open **Ranking** during a search to see the selected result’s position and sco
 
 ## Privacy and limitations
 
-Search results can show names, addresses, file paths, window titles and tab URLs. Take care when sharing your screen. Glide stores aliases, preferences and a short history of hashed destination IDs and timestamps locally. The optional model preview is offline. The Beeper API uses a loopback connection. Opening a web link or another app can contact that service.
+Search results can show names, email subjects, addresses, file paths, window titles and tab URLs. Take care when sharing your screen. Glide stores aliases, preferences and a short history of hashed destination IDs and timestamps locally. The optional model preview is offline. The Beeper API uses a loopback connection. Opening a web link or another app can contact that service.
 
 Integrations can break when third-party apps change their local data formats or deep links. A successful launch doesn’t guarantee the intended conversation opened. Glide doesn’t send messages. Screenshots above use synthetic results.
 
 ## Update or remove
 
-Close the search panel and run these commands in the original checkout.
+**DMG installs** — Quit Glide with ⌘Q while the panel is open. Download the latest DMG and drag Glide into Applications, replacing the previous copy. Ad hoc builds may require fresh permission grants after updates.
+
+**Source installs** — Close the panel and run the following in your original checkout. The source build and DMG use separate app identities, preferences and permission records. Run one copy at a time so the global shortcut is available.
 
 ```sh
 git pull --ff-only
@@ -90,7 +105,7 @@ git pull --ff-only
 
 The updater checks that the old and new signing requirements are compatible before replacing the bundle contents. A restart clears any temporary Beeper token. If the signing check fails, confirm you’re using the original identity. [Apple explains how macOS recognizes an updated app](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).
 
-To uninstall, quit Glide, remove it from Login Items if you added it, and move the checkout’s `Glide.app` to the Trash. Drafts created by `new text file` stay in `~/Library/Application Support/Glide/Drafts`.
+To uninstall, quit Glide, remove it from Login Items if you added it, and move `Glide.app` to the Trash. Drafts created by `new text file` stay in `~/Library/Application Support/Glide/Drafts`.
 
 ## Development
 
@@ -103,3 +118,8 @@ node Tests/tabs.cjs
 Node.js is only needed for the browser fixtures. `./dev --build` checks a temporary signed bundle without installing or launching it. The Swift tests and browser fixtures use synthetic records.
 
 See the [reference](docs/reference.md) for ranking rules, integration details, the local access audit and the offline request preview.
+
+
+### Packaging
+
+Run `Tools/release-dmg 0.1.0 1 --unnotarized` to create a universal image and SHA-256 checksum in `.build/dist`. This builds a separate release bundle and leaves your development app running. For a notarized release, set `GLIDE_DEVELOPER_ID` to a Developer ID Application signing identity and `GLIDE_NOTARY_PROFILE` to a configured notarytool keychain profile, then omit `--unnotarized`.

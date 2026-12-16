@@ -339,3 +339,72 @@ private func row(_ name: String, _ detail: String = "App") -> Entry {
   ])
   #expect(matches.prefix(2).map(\.title) == ["Arc", "Arc Beta"])
 }
+
+@Test func splitProjectNameRanksLiveWindowAboveIncidentalMatches() {
+  let url = URL(fileURLWithPath: "/Rex.app")
+  let window = Entry(
+    "window", "Clean up ArcModAgent fixtures", "Window 1 · Rex",
+    "Raise", url, active: true, tool: .rex)
+  let tab = Entry("tab", "Model settings", "Arc tab · example.org", "Switch", url)
+  let incidental = Entry("history", "Research models", "Codex", "Jump", url, tool: .codex)
+  let similar = Entry("project", "Update ArcModAgent tests", "T3", "Jump", url, tool: .t3)
+  let groups: [Source: [Entry]] = [
+    .windows: [window], .arc: [tab], .agents: [incidental, similar],
+  ]
+  for text in ["arc mod", "ARC  Mod", "arcmod"] {
+    let results = SearchQuery(text).find(in: groups, usage: ["tab": 90])
+    #expect(results.first?.id == window.id)
+  }
+  #expect(SearchQuery("arc:mod").find(in: groups).map(\.id) == ["tab"])
+  #expect(SearchQuery("rex:arc mod").find(in: groups).map(\.id) == ["window"])
+  let query = SearchQuery("arc mod")
+  #expect(
+    query.find(in: [.windows: [window], .arc: [tab]], usage: ["tab": 90]).first?.id == window.id)
+  #expect(
+    query.find(in: [.windows: [window], .apps: [row("X").withNickname("arc mod")]]).first?.title
+      == "X")
+  var weights = RankingWeights()
+  weights.activity = 0
+  #expect(query.find(in: groups, weights: weights).first?.id == similar.id)
+}
+
+@Test func compoundSearchRequiresAWordBoundaryAndKeepsLiteralPhrases() {
+  let query = SearchQuery("arc mod")
+  let middle = row("Search models")
+  let joined = row("Build ArcModAgent")
+  let phrase = row("Build Arc Mod tools")
+  let tab = row("Models", "Arc tab")
+  let groups: [Source: [Entry]] = [.apps: [middle, joined, phrase], .arc: [tab]]
+  #expect(query.find(in: groups).map(\.id) == [phrase.id, joined.id, tab.id, middle.id])
+  #expect(SearchQuery("mod arc").find(in: [.apps: [joined], .arc: [tab]]).first?.id == tab.id)
+}
+
+@Test func emailDoesNotFloodUnifiedSearch() {
+  let now = Date()
+  let rows = (0..<10).map { i in
+    Entry(
+      "email:\(i)", "Project \(i)", "Inbox", "Open", URL(fileURLWithPath: "/Superhuman.app"),
+      keywords: "budget", lastActive: now.addingTimeInterval(Double(i - 10) * 86400))
+  }
+  let app = row("Budget")
+  let groups: [Source: [Entry]] = [.apps: [app], .email: rows]
+  let mixed = SearchQuery("budget").find(in: groups, now: now)
+  #expect(mixed.first?.id == app.id)
+  #expect(mixed.count == 4)
+  let scoped = SearchQuery("email: budget").find(in: groups, now: now)
+  #expect(scoped.count == 10)
+  #expect(scoped.first?.id == "email:9")
+  #expect(SearchQuery("email:").find(in: groups).count == 10)
+  #expect(SearchQuery("apps:budget").find(in: groups).count == 1)
+}
+
+@Test func emailSubjectAndSenderOutrankBody() {
+  let url = URL(fileURLWithPath: "/Superhuman.app")
+  let rows = [
+    Entry("body", "Trip", "Inbox", "Open", url, keywords: "sam"),
+    Entry("sender", "Plans", "Inbox · Sam", "Open", url, keywords: "sam"),
+    Entry("subject", "Sam", "Inbox", "Open", url, keywords: "sam"),
+  ]
+  #expect(
+    SearchQuery("email:sam").find(in: [.email: rows]).map(\.id) == ["subject", "sender", "body"])
+}

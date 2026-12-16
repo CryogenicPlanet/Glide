@@ -13,6 +13,7 @@ Type directly to search everything available. A prefix is optional. Results can 
 | `rex:` · `codex:` · `claude:` · `t3:` | Filter by the owning tool, including its live windows. Use a bare prefix to browse or add a query, with or without a space. |
 | `neon:` | Only T3 Antigravity sessions. “Orbit in Neon” and “Neon Orbit” also work. An explicit source like `files: neon` overrides this shortcut. |
 | `chats:` | Messages metadata and Beeper direct chats. Messages needs Full Disk Access and name resolution needs Contacts. Beeper uses its local desktop index when the optional session API token is absent or the API fails. |
+| `email:` | Recent Superhuman threads. Add words to search all supported local inboxes. |
 | `files:` | Spotlight names under the home folder, starting at two characters. Glide checks up to 500 candidates and shows up to 60. It skips hidden paths, Library, Documents/Skydive, app bundles and common key extensions. Return reveals the item in Finder. |
 
 Use ⌘L to name an app, conversation or session, ⌘R to reload, ⌘, for source availability and chat settings, and ⌘I for the offline model preview.
@@ -48,7 +49,11 @@ A provider query such as `T3` gives the focused T3 window a default 1,100 points
 
 Launch the signed app with `open -n -g -W Glide.app --args --audit`. Check the modification time of `~/Library/Caches/local.glide.dev/availability.json` to confirm a fresh report. It contains aggregate counts and availability only. The audit checks browser authorization without asking and skips closed browsers. It does not open destinations. Use `open Glide.app --args --request-access` when Glide is closed to request Contacts and open Accessibility or Full Disk Access.
 
-The separate `swift Tools/SuperhumanProbe.swift` test uses synthetic data. Its explicit `--local` option checks the local Superhuman SQLite caches for a fixed term and reports counts and times only. This experimental probe is outside Glide’s normal search. It does not establish account identity, history completeness or deep-link behavior.
+## Superhuman email
+
+Root searches of three or more characters include up to three email results. Select the Email chip or type `email:` for recent mail. Add words to search the local full-text index, including senders, subjects and indexed message text. Glide retrieves up to 50 recent matches per account, excluding spam and trash, then ranks them together. Hover to inspect the full account and sender. Return opens the account-specific thread in Superhuman.
+
+Only synchronized local mail is searchable. Results show the subject and first sender, inbox and date. No body snippets are displayed. Glide reads Superhuman Desktop’s cache in place using read-only SQLite access. It skips unsupported or changing caches and requires an unambiguous primary address. New Superhuman versions may change these formats. Use `swift test --filter MailIndexTests` for synthetic multi-account fixtures.
 
 ## Chat ranking
 

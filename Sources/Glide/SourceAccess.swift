@@ -50,6 +50,7 @@ extension Model {
       SourceAccess(
         "Contacts", contactsAccess, "Contact names"),
       SourceAccess("Beeper", beeperAccess, "Conversations"),
+      pending.contains(.email) ? SourceAccess("Email", .checking, "Superhuman") : mailStatus,
     ]
     for browser in [Source.arc, .chrome] {
       rows.append(
