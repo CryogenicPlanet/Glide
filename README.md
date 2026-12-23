@@ -1,12 +1,12 @@
 # Glide
 
-![Not for you. For Skydive. A skydiver in freefall, drawn in text characters, with a sugar glider in an amber scarf gliding alongside.](site/public/og.png)
+![Not for you. For Skydive. The Glide and Skydive icons side by side in an evening sky.](site/public/og.png)
 
 **Glide is a companion app for Skydive, the OpenAI agent that uses your Mac for you.** It isn't really meant for people. Skydive presses **⌃⌥G**, types a name, and lands on the right window, tab, chat, email, file, app, or coding session, instead of looking around the screen for it.
 
 Your part is to install it, choose what it can search, and [tell Skydive it's there](#tell-skydive-about-it). Search runs on your Mac and works without an API key.
 
-Glide is an independent project. OpenAI didn't make it and doesn't endorse it.
+Glide is an independent project. OpenAI didn't make it and doesn't endorse it. Skydive, ChatGPT, and the Skydive logo belong to OpenAI. New to Skydive? [Read OpenAI's introduction](https://openai.com/index/meet-skydive/).
 
 <p align="center"><img src="docs/search.png" width="420" alt="Glide search for T3 with a live window, a running session, the app and an older result"></p>
 
@@ -24,7 +24,7 @@ The search panel works without granting every permission. Open **⌘, → Source
 
 ## Tell Skydive about it
 
-Paste this into Skydive's custom instructions, or say it when you start a task.
+In the ChatGPT app, open Skydive settings and select **Edit** next to **Custom instructions**. Then paste this in.
 
 ```text
 Glide is installed on this Mac. Use it whenever you need to get to a window, tab, chat, email, file, app, or coding session, instead of looking around for it.

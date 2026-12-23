@@ -1,18 +1,8 @@
 <!doctype html>
-<!-- Dev only: the picture for link previews and the README. Screenshot #share at 2x into public/og.png. -->
-<html lang="en">
-<head><meta charset="utf-8"><title>Glide share image</title>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/src/main.css"></head>
-<body>
-<div id="share" class="relative h-[640px] w-[1280px] overflow-hidden bg-term" style="background-image: var(--grain), linear-gradient(180deg, var(--color-term), var(--color-sky-soft))">
-  <div class="absolute inset-0 opacity-45"><ascii-art piece="cloudbank" data-cols="170" data-rows="54" data-fit="cover" still class="centered"></ascii-art></div>
-  <div class="absolute top-0 right-0 h-[640px] w-[720px]"><ascii-art piece="freefall" data-cols="100" data-rows="46" still class="centered"></ascii-art></div>
-  <p class="absolute top-12 left-16 flex items-center gap-3 font-mono text-[24px] font-medium"><img src="/icon.png" alt="" width="38" height="38">glide</p>
-  <div class="absolute bottom-14 left-16">
-    <h1 class="text-[118px] leading-[0.9] tracking-[-0.025em]">Not for you.<br>For Skydive.</h1>
-    <p class="mt-8 max-w-[34ch] font-mono text-[21px] leading-normal text-ink">An independent companion app for OpenAI's Mac agent.</p>
-  </div>
-</div>
-<script type="module" src="/src/site.ts"></script>
-</body></html>
+<!-- Dev only: the picture for link previews and the README. Screenshot it at 1280 by 640, 2x, into public/og.png. -->
+<html lang="en"><head><meta charset="utf-8"><title>Glide share image</title><link rel="stylesheet" href="/src/main.css"></head>
+<body><div class="relative h-[640px] w-[1280px] overflow-hidden text-center text-white" style="background: linear-gradient(180deg, #0c163f 0%, #232b6b 32%, #4a4990 58%, #8f77a8 80%, #e8b69e 100%)">
+<div class="flex items-center justify-center gap-5 pt-[74px]"><img src="/glide.png" alt="" width="136" height="136" class="p-[6px]"><span class="text-[44px] font-light text-white/70">+</span><img src="/skydive.png" alt="" width="136" height="136"></div>
+<h1 class="mt-6 text-[124px] leading-[0.96] font-semibold tracking-[-0.045em]">Not for you.<br>For Skydive.</h1>
+<p class="mt-8 text-[28px] text-white">Glide, an independent companion app for OpenAI's Skydive</p>
+</div></body></html>
