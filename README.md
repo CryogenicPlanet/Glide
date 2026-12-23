@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/icon.png" width="80" alt="Glide"></p>
-
 # Glide
+
+![Glide: any tab, window or chat, a few letters away. A sugar glider drawn in text, with wings made of the things Glide finds.](site/og.png)
 
 Press **⌃⌥G** to find a browser tab, window, conversation, email, coding session, app or file on your Mac. Type a few letters, check the highlighted destination, and press **Return**.
 

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glide</title>
+<meta name="description" content="A keyboard launcher for macOS that finds any tab, window, chat, email, file or coding session.">
+<meta property="og:title" content="Glide">
+<meta property="og:description" content="Any tab, window or chat, a few letters away.">
+<meta property="og:image" content="https://glide.slop.cryo.wtf/og.png">
+<meta property="og:url" content="https://glide.slop.cryo.wtf">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0c221d">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @theme {
+    --color-pine: #12302a; --color-bar: #0c221d; --color-rule: #2b5046;
+    --color-ink: #ece6dc; --color-soft: #a9c2b4; --color-gold: #ffd166;
+    --font-serif: "Newsreader", Georgia, serif; --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+</style>
+</head>
+<body class="bg-pine font-mono text-ink antialiased selection:bg-gold/30">
+
+<header class="sticky top-0 z-10 bg-bar">
+  <div class="mx-auto flex h-14 max-w-[1240px] items-center px-5 text-[16px] sm:px-8">
+    <label class="flex min-w-0 flex-1 items-center gap-3">
+      <span class="font-medium text-gold" aria-hidden="true">❯</span>
+      <span class="sr-only">Try a search</span>
+      <input id="query" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="try design, or t3" class="h-14 w-full min-w-0 bg-transparent caret-gold outline-none placeholder:text-soft">
+    </label>
+    <p id="count" role="status" class="hidden px-5 text-[14px] text-soft sm:block"></p>
+    <a href="#top" class="font-medium">glide</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="relative overflow-hidden">
+    <canvas id="sky" class="absolute top-0 left-1/2 h-[720px] w-[1600px] max-w-none -translate-x-1/2" aria-hidden="true"></canvas>
+    <div class="relative mx-auto max-w-[1240px] px-5 sm:px-8 lg:h-[640px]">
+      <canvas id="glider" width="1040" height="920" class="mx-auto block w-full max-w-[440px] lg:absolute lg:top-10 lg:right-2 lg:w-[520px] lg:max-w-none" role="img" aria-label="A sugar glider drawn in text characters. Its wings are made of the names of tabs, windows, chats and files."></canvas>
+      <div class="pb-16 lg:absolute lg:bottom-0 lg:left-8">
+        <h1 class="font-serif text-[clamp(46px,6.6vw,84px)] leading-[0.98] tracking-[-0.025em]">Any tab, window<br>or chat, a few<br>letters away.</h1>
+        <p class="mt-7 max-w-[54ch] text-[15px] leading-relaxed text-soft">Press Control-Option-G anywhere on your Mac, type a few letters, and press Return. Try it in the bar above.</p>
+        <div class="mt-7 flex flex-wrap items-center gap-x-7 gap-y-4 text-[15px]">
+          <a href="https://github.com/CryogenicPlanet/Glide/releases/latest/download/Glide.dmg" class="bg-gold px-5 py-3 font-medium text-bar outline-offset-4 outline-gold hover:bg-ink focus-visible:outline-2">Download Glide.dmg</a>
+          <a href="https://github.com/CryogenicPlanet/Glide" class="underline underline-offset-4 hover:text-gold">View on GitHub</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto grid max-w-[1240px] items-center gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:gap-20 lg:py-28">
+    <img src="search.png" width="840" height="608" class="w-full max-w-[560px]" alt="Glide's search panel with T3 typed in. It lists a live window, a running session, the app, and an older session.">
+    <div>
+      <h2 class="font-serif text-[clamp(34px,3.8vw,50px)] leading-[1.04] tracking-[-0.02em] text-balance">Everything in one list</h2>
+      <p class="mt-5 max-w-[48ch] text-[15px] leading-relaxed text-soft">Each result says what Return will do: raise a window, jump to a session, switch tabs, or open an app. To search one place only, start with its name.</p>
+      <dl class="mt-8 grid grid-cols-[auto_1fr] gap-x-7 gap-y-3 text-[15px]">
+        <dt class="text-gold">windows: notes</dt><dd class="text-soft">open windows</dd>
+        <dt class="text-gold">chats: alex</dt><dd class="text-soft">Messages and Beeper</dd>
+        <dt class="text-gold">email: budget</dt><dd class="text-soft">Superhuman threads</dd>
+        <dt class="text-gold">files: proposal</dt><dd class="text-soft">files in your home folder</dd>
+        <dt class="text-gold">codex: login</dt><dd class="text-soft">coding sessions</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-[1240px] px-5 pb-20 sm:px-8 lg:pb-28">
+    <dl class="grid gap-x-16 gap-y-10 lg:grid-cols-3">
+      <div><dt class="font-serif text-[27px] leading-tight">Search stays on your Mac</dt><dd class="mt-3 text-[15px] leading-relaxed text-soft">Glide searches locally and works without an account or an API key.</dd></div>
+      <div><dt class="font-serif text-[27px] leading-tight">You choose the sources</dt><dd class="mt-3 text-[15px] leading-relaxed text-soft">App search works right away. Turn on tabs, chats, email and the rest one at a time, and grant only the permissions you want.</dd></div>
+      <div><dt class="font-serif text-[27px] leading-tight">Before you install</dt><dd class="mt-3 text-[15px] leading-relaxed text-soft">Glide needs macOS 14 or later. Version 0.1.0 isn't notarized by Apple, so macOS may block the first launch. <a class="text-ink underline underline-offset-4 hover:text-gold" href="https://github.com/CryogenicPlanet/Glide#install-on-macos">See the install steps</a>.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer class="border-t border-rule">
+  <div class="mx-auto flex max-w-[1240px] flex-wrap gap-x-8 gap-y-2 px-5 py-8 text-[14px] text-soft sm:px-8">
+    <a class="underline underline-offset-4 hover:text-ink" href="https://github.com/CryogenicPlanet/Glide">Source and docs</a>
+    <a class="underline underline-offset-4 hover:text-ink" href="https://sommelier.slop.cryo.wtf">Sommelier, a menu bar manager from the same shelf</a>
+    <a class="underline underline-offset-4 hover:text-ink" href="https://slop.cryo.wtf">More slop</a>
+  </div>
+</footer>
+
+<script src="sky.js"></script>
+<script src="glider.js"></script>
+<script>
+  const context = document.querySelector("#glider").getContext("2d");
+  const query = document.querySelector("#query"), count = document.querySelector("#count");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const view = { frame: 0 };
+
+  const draw = (sway = 0) => {
+    context.setTransform(2, 0, 0, 2, 0, 0);
+    context.clearRect(0, 0, 520, 460);
+    glider.draw(context, { query: query.value, sway });
+  };
+  // Each keystroke rocks the glider, and it settles again.
+  const rock = () => {
+    cancelAnimationFrame(view.frame);
+    if (still.matches) return draw();
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, Math.max(0, now - start) / 700);
+      draw(Math.sin(t * Math.PI * 2) * 0.035 * (1 - t));
+      if (t < 1) view.frame = requestAnimationFrame(tick);
+    };
+    view.frame = requestAnimationFrame(tick);
+  };
+  query.addEventListener("input", () => {
+    const found = glider.matches(query.value).length;
+    count.textContent = query.value.trim() ? `${found} ${found === 1 ? "match" : "matches"} in the wings` : "";
+    rock();
+  });
+  query.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    query.value = "";
+    query.dispatchEvent(new Event("input"));
+  });
+
+  document.fonts.load('16px "IBM Plex Mono"').finally(() => {
+    sky(document.querySelector("#sky"), { width: 1600, height: 720, count: 190, cross: "#7cc7a6", skip: (x, y) => (y > 120 && x < 850) || (y > 60 && y < 520 && x > 880 && x < 1420) });
+    draw();
+  });
+</script>
+</body>
+</html>
