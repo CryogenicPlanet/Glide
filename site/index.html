@@ -1,130 +1,112 @@
 <!doctype html>
+<!--
+  Subject:   Glide, the tool Skydive holds while it works your Mac.
+  Artefact:  a skydive, one fall read off an altimeter.
+  Shape:     Thread. The page falls from 13,000 ft to the ground.
+  Hero:      the claim, beside a skydiver with a sugar glider alongside.
+  Sections:  a run in a window, what it can land on, your part, what to know, the landing.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glide</title>
-<meta name="description" content="A keyboard launcher for macOS that finds any tab, window, chat, email, file or coding session.">
-<meta property="og:title" content="Glide">
-<meta property="og:description" content="Any tab, window or chat, a few letters away.">
-<meta property="og:image" content="https://glide.slop.cryo.wtf/og.png">
+<title>Glide: a companion app for OpenAI's Skydive</title>
+<meta name="description" content="Glide is a Mac app for Skydive, OpenAI's computer-use agent. Skydive types a name into Glide and lands on the right window, tab, or chat.">
+<meta property="og:title" content="Glide: a companion app for OpenAI's Skydive">
+<meta property="og:description" content="Not for you. For Skydive. An independent Mac app that helps OpenAI's agent find the right window, tab, or chat.">
+<meta property="og:image" content="https://glide.slop.cryo.wtf/og.png?v=3">
 <meta property="og:url" content="https://glide.slop.cryo.wtf">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0c221d">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b111b">
+<link rel="icon" href="/icon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-<style type="text/tailwindcss">
-  @theme {
-    --color-pine: #12302a; --color-bar: #0c221d; --color-rule: #2b5046;
-    --color-ink: #ece6dc; --color-soft: #a9c2b4; --color-gold: #ffd166;
-    --font-serif: "Newsreader", Georgia, serif; --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-  }
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/main.css">
 </head>
-<body class="bg-pine font-mono text-ink antialiased selection:bg-gold/30">
+<body>
+<div class="fall relative overflow-hidden">
+  <div aria-hidden="true" class="ruler absolute top-0 bottom-0 left-[max(32px,calc(50%-588px))] hidden w-[84px] lg:block"></div>
 
-<header class="sticky top-0 z-10 bg-bar">
-  <div class="mx-auto flex h-14 max-w-[1240px] items-center px-5 text-[16px] sm:px-8">
-    <label class="flex min-w-0 flex-1 items-center gap-3">
-      <span class="font-medium text-gold" aria-hidden="true">❯</span>
-      <span class="sr-only">Try a search</span>
-      <input id="query" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="try design, or t3" class="h-14 w-full min-w-0 bg-transparent caret-gold outline-none placeholder:text-soft">
-    </label>
-    <p id="count" role="status" class="hidden px-5 text-[14px] text-soft sm:block"></p>
-    <a href="#top" class="font-medium">glide</a>
-  </div>
-</header>
+  <header class="relative z-10 mx-auto flex max-w-[1240px] items-center justify-between px-5 py-5 sm:px-8 lg:pl-[150px]">
+    <a href="#top" class="flex items-center gap-2.5 font-mono text-[18px] font-medium"><img src="/icon.png" alt="" width="26" height="26">glide</a>
+    <nav aria-label="Main" class="flex items-center gap-6 font-mono text-[13px] text-soft">
+      <a href="#run" class="hidden hover:text-ink sm:inline">How Skydive uses it</a>
+      <a href="#setup" class="hidden hover:text-ink sm:inline">Set it up</a>
+      <a href="https://github.com/CryogenicPlanet/Glide/releases/latest/download/Glide.dmg" class="border border-rule px-3 py-1.5 text-ink transition-colors hover:border-ink">Download</a>
+    </nav>
+  </header>
 
 <main id="top">
-  <section class="relative overflow-hidden">
-    <canvas id="sky" class="absolute top-0 left-1/2 h-[720px] w-[1600px] max-w-none -translate-x-1/2" aria-hidden="true"></canvas>
-    <div class="relative mx-auto max-w-[1240px] px-5 sm:px-8 lg:h-[640px]">
-      <canvas id="glider" width="1040" height="920" class="mx-auto block w-full max-w-[440px] lg:absolute lg:top-10 lg:right-2 lg:w-[520px] lg:max-w-none" role="img" aria-label="A sugar glider drawn in text characters. Its wings are made of the names of tabs, windows, chats and files."></canvas>
-      <div class="pb-16 lg:absolute lg:bottom-0 lg:left-8">
-        <h1 class="font-serif text-[clamp(46px,6.6vw,84px)] leading-[0.98] tracking-[-0.025em]">Any tab, window<br>or chat, a few<br>letters away.</h1>
-        <p class="mt-7 max-w-[54ch] text-[15px] leading-relaxed text-soft">Press Control-Option-G anywhere on your Mac, type a few letters, and press Return. Try it in the bar above.</p>
-        <div class="mt-7 flex flex-wrap items-center gap-x-7 gap-y-4 text-[15px]">
-          <a href="https://github.com/CryogenicPlanet/Glide/releases/latest/download/Glide.dmg" class="bg-gold px-5 py-3 font-medium text-bar outline-offset-4 outline-gold hover:bg-ink focus-visible:outline-2">Download Glide.dmg</a>
-          <a href="https://github.com/CryogenicPlanet/Glide" class="underline underline-offset-4 hover:text-gold">View on GitHub</a>
-        </div>
+  <section class="relative">
+    <div class="mist-y absolute inset-x-0 -top-20 h-[1000px] opacity-45" aria-hidden="true"><ascii-art piece="cloudbank" data-cols="170" data-rows="54" data-fit="cover" speed="0.6" class="centered"></ascii-art></div>
+    <div class="relative mx-auto grid max-w-[1240px] px-5 sm:px-8 lg:min-h-[690px] lg:grid-cols-[1fr_1.2fr] lg:items-center lg:pl-[150px]">
+      <p aria-hidden="true" class="absolute top-8 left-8 hidden font-mono text-[12.5px] tabular-nums text-amber lg:block">13,000 ft</p>
+      <div class="relative h-[330px] sm:h-[460px] lg:order-2 lg:-mr-16 lg:h-[660px]" role="img" aria-label="A skydiver in freefall, drawn in text characters, with a sugar glider in an amber scarf gliding alongside."><ascii-art piece="freefall" data-cols="100" data-rows="46" speed="0.7" class="centered"></ascii-art></div>
+      <div class="relative pt-2 lg:pt-0">
+        <h1 class="text-[clamp(58px,7.4vw,108px)] leading-[0.92] tracking-[-0.025em]">Not for you.<br>For Skydive.</h1>
+        <p class="mt-8 max-w-[42ch] font-mono text-[15.5px] leading-relaxed text-ink">Glide is a companion app for Skydive, the OpenAI agent that uses your Mac for you.</p>
+        <p class="mt-4 max-w-[42ch] font-mono text-[14.5px] leading-relaxed text-soft">Skydive opens Glide, types a name, and lands on the right window, tab, or chat. You don't have to touch it.</p>
+        <p class="mt-4 max-w-[42ch] font-mono text-[13px] leading-relaxed text-soft">Glide is an independent project. OpenAI didn't make it and doesn't endorse it.</p>
       </div>
     </div>
   </section>
 
-  <section class="mx-auto grid max-w-[1240px] items-center gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[1.1fr_1fr] lg:gap-20 lg:py-28">
-    <img src="search.png" width="840" height="608" class="w-full max-w-[560px]" alt="Glide's search panel with T3 typed in. It lists a live window, a running session, the app, and an older session.">
-    <div>
-      <h2 class="font-serif text-[clamp(34px,3.8vw,50px)] leading-[1.04] tracking-[-0.02em] text-balance">Everything in one list</h2>
-      <p class="mt-5 max-w-[48ch] text-[15px] leading-relaxed text-soft">Each result says what Return will do: raise a window, jump to a session, switch tabs, or open an app. To search one place only, start with its name.</p>
-      <dl class="mt-8 grid grid-cols-[auto_1fr] gap-x-7 gap-y-3 text-[15px]">
-        <dt class="text-gold">windows: notes</dt><dd class="text-soft">open windows</dd>
-        <dt class="text-gold">chats: alex</dt><dd class="text-soft">Messages and Beeper</dd>
-        <dt class="text-gold">email: budget</dt><dd class="text-soft">Superhuman threads</dd>
-        <dt class="text-gold">files: proposal</dt><dd class="text-soft">files in your home folder</dd>
-        <dt class="text-gold">codex: login</dt><dd class="text-soft">coding sessions</dd>
-      </dl>
+  <section id="run" class="relative mx-auto max-w-[1240px] scroll-mt-6 px-5 pt-24 lg:pt-36 sm:px-8 lg:pl-[150px]">
+    <p aria-hidden="true" class="absolute left-8 hidden translate-y-1 font-mono text-[12.5px] tabular-nums text-amber lg:block">10,000 ft</p>
+    <h2 class="text-[clamp(36px,4.6vw,64px)] leading-[1] tracking-[-0.015em] max-w-[17ch]">Skydive types a name instead of looking around</h2>
+    <p class="mt-5 max-w-[56ch] font-mono text-[14.5px] leading-relaxed text-soft">Skydive works from live video of your screen, so when a tab is buried, it has to go and find it. Glide gives it one list of your windows, tabs, chats, email, files, and coding sessions, searchable by name.</p>
+    <figure class="mt-12 border border-term-rule bg-term shadow-[0_40px_90px_-40px_rgba(0,0,0,0.8)]">
+      <div class="flex justify-between border-b border-term-rule font-mono text-[11.5px] text-faint"><span class="border-r border-term-rule px-4 py-2.5 text-ink shadow-[inset_0_-2px_0_var(--color-amber)]">Three errands</span><span class="px-4 py-2.5">Skydive using Glide</span></div>
+      <div class="overflow-x-auto" tabindex="0" role="img" aria-label="Skydive gets an errand, presses Control-Option-G, types a name, reads the top result, and presses Return."><div class="relative aspect-[104/54] min-w-[680px]"><ascii-art piece="skydive-run" data-cols="104" data-rows="33" speed="1" class="centered"></ascii-art></div></div>
+      <div class="border-t border-term-rule"><div class="overflow-x-auto px-4 pt-5" tabindex="0" role="img" aria-label="By looking, Skydive takes ten steps, including a wrong tab. With Glide, it takes five."><svg data-fall viewBox="0 0 960 212" class="w-full min-w-[820px] font-mono"></svg></div></div>
+      <figcaption class="border-t border-term-rule px-4 py-3 font-mono text-[12.5px] leading-relaxed text-faint"><b class="font-medium text-ink">Fewer places to go wrong.</b> Both drawings are illustrative. They show the kind of steps involved, not a measured speed.</figcaption>
+    </figure>
+  </section>
+
+  <section id="places" class="relative mx-auto max-w-[1240px] scroll-mt-6 px-5 pt-24 lg:pt-36 sm:px-8 lg:pl-[150px]">
+    <p aria-hidden="true" class="absolute left-8 hidden translate-y-1 font-mono text-[12.5px] tabular-nums text-amber lg:block">5,500 ft</p>
+    <h2 class="text-[clamp(36px,4.6vw,64px)] leading-[1] tracking-[-0.015em] max-w-[16ch]">Where it can land</h2>
+    <p class="mt-5 max-w-[56ch] font-mono text-[14.5px] leading-relaxed text-soft">Skydive can type any name, or start with a place to search only there. Each result says what Return will do, so Skydive can check before it jumps.</p>
+    <ul class="mt-10 border-b border-rule"><li class="grid gap-x-8 border-t border-rule py-4 sm:grid-cols-[14rem_1fr] sm:items-baseline"><code class="font-mono text-[15px] text-ink">windows: notes</code><span class="font-mono text-[14px] text-soft">brings that window to the front</span></li><li class="grid gap-x-8 border-t border-rule py-4 sm:grid-cols-[14rem_1fr] sm:items-baseline"><code class="font-mono text-[15px] text-ink">chrome: docs</code><span class="font-mono text-[14px] text-soft">switches to that tab, in Chrome or Arc</span></li><li class="grid gap-x-8 border-t border-rule py-4 sm:grid-cols-[14rem_1fr] sm:items-baseline"><code class="font-mono text-[15px] text-ink">chats: alex</code><span class="font-mono text-[14px] text-soft">opens the conversation in Messages or Beeper</span></li><li class="grid gap-x-8 border-t border-rule py-4 sm:grid-cols-[14rem_1fr] sm:items-baseline"><code class="font-mono text-[15px] text-ink">email: budget</code><span class="font-mono text-[14px] text-soft">opens the thread in Superhuman</span></li><li class="grid gap-x-8 border-t border-rule py-4 sm:grid-cols-[14rem_1fr] sm:items-baseline"><code class="font-mono text-[15px] text-ink">codex: login</code><span class="font-mono text-[14px] text-soft">jumps to a coding session, in Codex, Claude Code, T3 Code, or Rex</span></li><li class="grid gap-x-8 border-t border-rule py-4 sm:grid-cols-[14rem_1fr] sm:items-baseline"><code class="font-mono text-[15px] text-ink">files: proposal</code><span class="font-mono text-[14px] text-soft">shows the file in Finder</span></li></ul>
+  </section>
+
+  <section id="setup" class="relative mx-auto max-w-[1240px] scroll-mt-6 px-5 pt-24 lg:pt-36 sm:px-8 lg:pl-[150px]">
+    <p aria-hidden="true" class="absolute left-8 hidden translate-y-1 font-mono text-[12.5px] tabular-nums text-amber lg:block">3,500 ft</p>
+    <h2 class="text-[clamp(36px,4.6vw,64px)] leading-[1] tracking-[-0.015em] max-w-[15ch]">Your part is the setup</h2>
+    <p class="mt-5 max-w-[56ch] font-mono text-[14.5px] leading-relaxed text-soft">You do this once. After that, Glide is Skydive's to use.</p>
+    <ol class="mt-10 border-b border-rule"><li class="grid grid-cols-[2.2rem_1fr] gap-x-3 border-t border-rule py-7"><span class="pt-1.5 font-mono text-[14px] text-amber">1</span><div class="min-w-0"><h3 class="text-[29px] leading-[1.08] tracking-[-0.01em]">Install Glide</h3><p class="mt-3 max-w-[60ch] font-mono text-[14px] leading-relaxed text-soft"><a class="link text-ink" href="https://github.com/CryogenicPlanet/Glide/releases/latest/download/Glide.dmg">Download Glide.dmg</a> and drag the app into Applications. It needs macOS 14 or later. Apple hasn’t notarized it, so macOS may block the first launch. <a class="link text-ink" href="https://github.com/CryogenicPlanet/Glide#install-on-macos">See how to allow it</a>.</p></div></li><li class="grid grid-cols-[2.2rem_1fr] gap-x-3 border-t border-rule py-7"><span class="pt-1.5 font-mono text-[14px] text-amber">2</span><div class="min-w-0"><h3 class="text-[29px] leading-[1.08] tracking-[-0.01em]">Choose what it can find</h3><p class="mt-3 max-w-[60ch] font-mono text-[14px] leading-relaxed text-soft">Apps work right away. For the rest, open Glide with Control-Option-G, press Command-comma, and turn on only the sources you want Skydive to reach.</p></div></li><li class="grid grid-cols-[2.2rem_1fr] gap-x-3 border-t border-rule py-7"><span class="pt-1.5 font-mono text-[14px] text-amber">3</span><div class="min-w-0"><h3 class="text-[29px] leading-[1.08] tracking-[-0.01em]">Tell Skydive it’s there</h3><p class="mt-3 max-w-[60ch] font-mono text-[14px] leading-relaxed text-soft">Paste this into Skydive’s custom instructions, or say it when you start a task.</p><div class="mt-5 border border-term-rule bg-term"><div class="flex items-center justify-between border-b border-term-rule py-1.5 pr-2 pl-4 font-mono text-[12.5px] text-faint"><span>For Skydive</span><button type="button" data-copy="prompt" class="cursor-pointer bg-ink px-3 py-1.5 text-[13px] text-term transition-colors hover:bg-white">Copy</button></div><pre id="prompt" class="p-5 font-mono text-[13px] leading-[1.7] whitespace-pre-wrap text-ink">Glide is installed on this Mac. Use it whenever you need to get to a window, tab, chat, email, file, app, or coding session, instead of looking around for it.
+
+1. Press Control-Option-G to open Glide.
+2. Type a few letters of the name. To search one place, start with windows:, chrome:, arc:, chats:, email:, files:, codex:, or claude:.
+3. Read the highlighted result. The word on its right says what Return will do.
+4. Press Return. If a different result is the right one, move to it with the arrow keys first.
+
+Before you type into a chat or an email, check that the right one is open.</pre></div></div></li></ol>
+  </section>
+
+  <section id="know" class="relative mx-auto max-w-[1240px] scroll-mt-6 px-5 pt-24 lg:pt-36 sm:px-8 lg:pl-[150px]">
+    <p aria-hidden="true" class="absolute left-8 hidden translate-y-1 font-mono text-[12.5px] tabular-nums text-amber lg:block">1,000 ft</p>
+    <h2 class="text-[clamp(36px,4.6vw,64px)] leading-[1] tracking-[-0.015em] max-w-[15ch]">Know this before it jumps</h2>
+    <dl class="mt-10 grid gap-x-10 gap-y-10 lg:grid-cols-3"><div class="border-t border-rule pt-5"><dt class="text-[27px] leading-[1.1] tracking-[-0.01em]">Skydive sees the list</dt><dd class="mt-3 font-mono text-[14px] leading-relaxed text-soft">Glide searches on your Mac. But Skydive watches your screen, so it can see every name, subject line, and file path that Glide shows.</dd></div><div class="border-t border-rule pt-5"><dt class="text-[27px] leading-[1.1] tracking-[-0.01em]">Glide only gets it there</dt><dd class="mt-3 font-mono text-[14px] leading-relaxed text-soft">Glide doesn’t send messages. What happens after Skydive lands is up to Skydive, so keep an eye on anything it writes.</dd></div><div class="border-t border-rule pt-5"><dt class="text-[27px] leading-[1.1] tracking-[-0.01em]">Sometimes it misses</dt><dd class="mt-3 font-mono text-[14px] leading-relaxed text-soft">Apps change how they store and open things, and a jump can land in the wrong place. That’s why the instructions tell Skydive to check.</dd></div></dl>
+  </section>
+
+  <section aria-labelledby="ground" class="relative mt-28 lg:mt-40">
+    <div class="ground absolute inset-x-0 bottom-0 h-[420px]" aria-hidden="true"><ascii-art piece="dropzone" data-cols="170" data-rows="30" data-fit="cover" speed="0.6" class="centered"></ascii-art></div>
+    <div class="relative mx-auto max-w-[1240px] px-5 pb-[400px] sm:px-8 lg:pl-[150px]">
+      <p aria-hidden="true" class="absolute left-8 hidden translate-y-1 font-mono text-[12.5px] tabular-nums text-amber lg:block">0 ft</p>
+      <h2 id="ground" class="text-[clamp(36px,4.6vw,64px)] leading-[1] tracking-[-0.015em] max-w-[18ch]">No Skydive? You probably don’t need this.</h2>
+      <p class="mt-5 max-w-[56ch] font-mono text-[14.5px] leading-relaxed text-soft">Glide works if a person presses the keys, but it wasn’t made for that. If Skydive uses your Mac, give it Glide.</p>
+      <div class="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4 font-mono text-[14px]"><a href="https://github.com/CryogenicPlanet/Glide/releases/latest/download/Glide.dmg" class="bg-ink px-4 py-2.5 text-term transition-colors hover:bg-white">Download Glide.dmg</a><a class="link" href="https://github.com/CryogenicPlanet/Glide">Source and docs</a></div>
     </div>
   </section>
-
-  <section class="mx-auto max-w-[1240px] px-5 pb-20 sm:px-8 lg:pb-28">
-    <dl class="grid gap-x-16 gap-y-10 lg:grid-cols-3">
-      <div><dt class="font-serif text-[27px] leading-tight">Search stays on your Mac</dt><dd class="mt-3 text-[15px] leading-relaxed text-soft">Glide searches locally and works without an account or an API key.</dd></div>
-      <div><dt class="font-serif text-[27px] leading-tight">You choose the sources</dt><dd class="mt-3 text-[15px] leading-relaxed text-soft">App search works right away. Turn on tabs, chats, email and the rest one at a time, and grant only the permissions you want.</dd></div>
-      <div><dt class="font-serif text-[27px] leading-tight">Before you install</dt><dd class="mt-3 text-[15px] leading-relaxed text-soft">Glide needs macOS 14 or later. Version 0.1.0 isn't notarized by Apple, so macOS may block the first launch. <a class="text-ink underline underline-offset-4 hover:text-gold" href="https://github.com/CryogenicPlanet/Glide#install-on-macos">See the install steps</a>.</dd></div>
-    </dl>
-  </section>
 </main>
+</div>
 
-<footer class="border-t border-rule">
-  <div class="mx-auto flex max-w-[1240px] flex-wrap gap-x-8 gap-y-2 px-5 py-8 text-[14px] text-soft sm:px-8">
-    <a class="underline underline-offset-4 hover:text-ink" href="https://github.com/CryogenicPlanet/Glide">Source and docs</a>
-    <a class="underline underline-offset-4 hover:text-ink" href="https://sommelier.slop.cryo.wtf">Sommelier, a menu bar manager from the same shelf</a>
-    <a class="underline underline-offset-4 hover:text-ink" href="https://slop.cryo.wtf">More slop</a>
-  </div>
+<footer class="mx-auto flex max-w-[1240px] flex-wrap justify-between gap-x-8 gap-y-3 px-5 py-8 font-mono text-[12.5px] text-faint sm:px-8 lg:pl-[150px]">
+  <span>Skydive and ChatGPT belong to OpenAI. Glide isn’t affiliated with OpenAI.</span>
+  <span class="flex flex-wrap gap-x-5 gap-y-2"><a class="hover:text-ink" href="https://sommelier.slop.cryo.wtf">Sommelier</a><a class="hover:text-ink" href="https://slop.cryo.wtf">More slop</a></span>
 </footer>
-
-<script src="sky.js"></script>
-<script src="glider.js"></script>
-<script>
-  const context = document.querySelector("#glider").getContext("2d");
-  const query = document.querySelector("#query"), count = document.querySelector("#count");
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
-  const view = { frame: 0 };
-
-  const draw = (sway = 0) => {
-    context.setTransform(2, 0, 0, 2, 0, 0);
-    context.clearRect(0, 0, 520, 460);
-    glider.draw(context, { query: query.value, sway });
-  };
-  // Each keystroke rocks the glider, and it settles again.
-  const rock = () => {
-    cancelAnimationFrame(view.frame);
-    if (still.matches) return draw();
-    const start = performance.now();
-    const tick = (now) => {
-      const t = Math.min(1, Math.max(0, now - start) / 700);
-      draw(Math.sin(t * Math.PI * 2) * 0.035 * (1 - t));
-      if (t < 1) view.frame = requestAnimationFrame(tick);
-    };
-    view.frame = requestAnimationFrame(tick);
-  };
-  query.addEventListener("input", () => {
-    const found = glider.matches(query.value).length;
-    count.textContent = query.value.trim() ? `${found} ${found === 1 ? "match" : "matches"} in the wings` : "";
-    rock();
-  });
-  query.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    query.value = "";
-    query.dispatchEvent(new Event("input"));
-  });
-
-  document.fonts.load('16px "IBM Plex Mono"').finally(() => {
-    sky(document.querySelector("#sky"), { width: 1600, height: 720, count: 190, cross: "#7cc7a6", skip: (x, y) => (y > 120 && x < 850) || (y > 60 && y < 520 && x > 880 && x < 1420) });
-    draw();
-  });
-</script>
+<script type="module" src="/src/site.ts"></script>
 </body>
 </html>

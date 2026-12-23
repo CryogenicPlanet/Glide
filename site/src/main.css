@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+/* Glide's colours, from its icon and its search panel.
+   Do not add a sans family, a second accent, or radius/shadow tokens: the system has none. */
+@theme {
+	--font-serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+	--font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+
+	/* Surfaces, darkest to lightest */
+	--color-term: #0b111b;        /* terminal windows, ASCII frames, figures */
+	--color-desk: #111925;        /* page background (with grain) */
+	--color-desk-2: #182232;      /* cards */
+	--color-sky: #14305c;
+	--color-sky-soft: #112446; /* hero, closing CTA, banner: the "night sky" panels */
+
+	/* Lines */
+	--color-rule: #2c3a50;        /* every border on the desk */
+	--color-term-rule: #233044;   /* borders inside terminal windows */
+
+	/* Text */
+	--color-ink: #eee8dc;         /* headings, body emphasis, primary buttons (bone, not white) */
+	--color-soft: #a9b4c4;        /* body copy on cards, ledes, nav */
+	--color-faint: #8592a5;       /* meta, captions, resting ASCII */
+
+	/* Accents: amber is the only highlight; the rest are data colours */
+	--color-amber: #ffb02e;        /* numbers, chips, dates, markers, focus, selection */
+	--color-signal: #ff8a5c;      /* "this went wrong" in data figures */
+	--color-clip: #7fa6ee;        /* data marks: clips, tracks, agent paths */
+	--color-clip-soft: #2a3c5c;   /* unplayed / dimmed data marks */
+
+	--ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+	html {
+		-webkit-text-size-adjust: 100%;
+		scroll-behavior: smooth;
+		color-scheme: dark;
+	}
+	:root {
+		/* 6% white fractal noise: the "paper" under everything */
+		--grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+	}
+	body {
+		@apply bg-desk font-serif text-ink antialiased;
+		background-image: var(--grain);
+	}
+	h1, h2, h3 { text-wrap: balance; }
+	p, li { text-wrap: pretty; }
+	:focus-visible { outline: 2px solid var(--color-amber); outline-offset: 3px; }
+	::selection { background: rgb(255 176 46 / 0.35); }
+	ascii-art { display: block; }
+	@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+}
+
+/* ASCII that fades into its panel: radial for etchings and CTAs, vertical for heroes. */
+@utility mist {
+	-webkit-mask-image: radial-gradient(ellipse 60% 64% at 50% 50%, #000 32%, transparent 74%);
+	mask-image: radial-gradient(ellipse 60% 64% at 50% 50%, #000 32%, transparent 74%);
+}
+@utility mist-y {
+	-webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 78%, transparent 100%);
+	mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 78%, transparent 100%);
+}
+/* Centre an ASCII piece in its frame without letting the frame squeeze it. */
+@utility centered {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	width: max-content;
+	max-width: none;
+}
+/* The only link style: a quiet underline that firms up on hover. */
+@utility link {
+	text-decoration-line: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.22em;
+	text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+	&:hover { text-decoration-color: currentColor; }
+}
+
+/* The fall: near-black at 13,000 ft, blue lower down, where there is more air. */
+@utility fall {
+	background-image: var(--grain), linear-gradient(180deg, var(--color-term) 0, var(--color-sky-soft) 1100px, var(--color-sky-soft) calc(100% - 1100px), var(--color-sky) calc(100% - 300px), var(--color-desk) 100%);
+}
+/* The altimeter: a tick every 24px, and a longer one every 120px. */
+@utility ruler {
+	background:
+		linear-gradient(var(--color-rule), var(--color-rule)) right / 1px 100% no-repeat,
+		repeating-linear-gradient(180deg, var(--color-clip) 0 1px, transparent 1px 120px) right / 16px 100% no-repeat,
+		repeating-linear-gradient(180deg, var(--color-rule) 0 1px, transparent 1px 24px) right / 8px 100% no-repeat;
+}
+@utility ground {
+	-webkit-mask-image: linear-gradient(180deg, transparent, #000 45%);
+	mask-image: linear-gradient(180deg, transparent, #000 45%);
+}

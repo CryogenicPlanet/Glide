@@ -1,41 +1,18 @@
 <!doctype html>
-<!--
-  The README hero and link preview. To rebuild site/og.png, run this from the repo root:
-
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
-    --user-data-dir="$(mktemp -d)" --window-size=1280,640 --force-device-scale-factor=2 \
-    --hide-scrollbars --virtual-time-budget=5000 --screenshot=site/og.png "file://$PWD/site/og.html"
--->
-<meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400&family=IBM+Plex+Mono:wght@400;500&display=block">
-<style>
-  :root { --pine: #12302a; --ink: #ece6dc; --soft: #9db8a8; --gold: #ffd166; }
-  body { margin: 0; width: 1280px; height: 640px; overflow: hidden; position: relative; background: var(--pine); color: var(--ink); font-family: "IBM Plex Mono", monospace; }
-  canvas { position: absolute; }
-  header { position: absolute; inset: 0 0 auto; height: 60px; background: #0c221d; font-size: 20px; line-height: 60px; }
-  header span { position: absolute; white-space: pre; }
-  .field { left: 56px; }
-  .field b { color: var(--gold); font-weight: 500; }
-  .field i { display: inline-block; width: 2px; height: 24px; margin-left: 3px; vertical-align: -5px; background: var(--gold); }
-  .name { right: 56px; font-weight: 500; }
-  h1 { position: absolute; left: 54px; bottom: 118px; margin: 0; font: 400 82px/0.98 Newsreader, serif; letter-spacing: -0.025em; }
-  p { position: absolute; left: 57px; bottom: 56px; margin: 0; font-size: 22px; line-height: 1; color: var(--soft); }
-</style>
-<canvas id="sky" style="inset: 0; width: 1280px; height: 640px"></canvas>
-<canvas id="glider" width="1040" height="920" style="left: 716px; top: 92px; width: 520px; height: 460px"></canvas>
-<header>
-  <span class="field"><b>❯</b> design<i></i></span>
-  <span class="name">glide</span>
-</header>
-<h1>Any tab, window<br>or chat, a few<br>letters away.</h1>
-<p>Control-Option-G on your Mac</p>
-<script src="sky.js"></script>
-<script src="glider.js"></script>
-<script>
-  document.fonts.load('16px "IBM Plex Mono"').then(() => {
-    sky(document.querySelector("#sky"), { width: 1280, height: 640, cross: "#7cc7a6", skip: (x, y) => y < 74 || (y > 250 && x < 700) || (x > 700 && x < 1250 && y > 110 && y < 570) });
-    const context = document.querySelector("#glider").getContext("2d");
-    context.scale(2, 2);
-    glider.draw(context, { query: "design" });
-  });
-</script>
+<!-- Dev only: the picture for link previews and the README. Screenshot #share at 2x into public/og.png. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Glide share image</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/main.css"></head>
+<body>
+<div id="share" class="relative h-[640px] w-[1280px] overflow-hidden bg-term" style="background-image: var(--grain), linear-gradient(180deg, var(--color-term), var(--color-sky-soft))">
+  <div class="absolute inset-0 opacity-45"><ascii-art piece="cloudbank" data-cols="170" data-rows="54" data-fit="cover" still class="centered"></ascii-art></div>
+  <div class="absolute top-0 right-0 h-[640px] w-[720px]"><ascii-art piece="freefall" data-cols="100" data-rows="46" still class="centered"></ascii-art></div>
+  <p class="absolute top-12 left-16 flex items-center gap-3 font-mono text-[24px] font-medium"><img src="/icon.png" alt="" width="38" height="38">glide</p>
+  <div class="absolute bottom-14 left-16">
+    <h1 class="text-[118px] leading-[0.9] tracking-[-0.025em]">Not for you.<br>For Skydive.</h1>
+    <p class="mt-8 max-w-[34ch] font-mono text-[21px] leading-normal text-ink">An independent companion app for OpenAI's Mac agent.</p>
+  </div>
+</div>
+<script type="module" src="/src/site.ts"></script>
+</body></html>

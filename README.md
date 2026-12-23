@@ -1,10 +1,12 @@
 # Glide
 
-![Glide: any tab, window or chat, a few letters away. A sugar glider drawn in text, with wings made of the things Glide finds.](site/og.png)
+![Not for you. For Skydive. A skydiver in freefall, drawn in text characters, with a sugar glider in an amber scarf gliding alongside.](site/public/og.png)
 
-Press **⌃⌥G** to find a browser tab, window, conversation, email, coding session, app or file on your Mac. Type a few letters, check the highlighted destination, and press **Return**.
+**Glide is a companion app for Skydive, the OpenAI agent that uses your Mac for you.** It isn't really meant for people. Skydive presses **⌃⌥G**, types a name, and lands on the right window, tab, chat, email, file, app, or coding session, instead of looking around the screen for it.
 
-Glide lives in the menu bar. Search runs locally and works without an API key.
+Your part is to install it, choose what it can search, and [tell Skydive it's there](#tell-skydive-about-it). Search runs on your Mac and works without an API key.
+
+Glide is an independent project. OpenAI didn't make it and doesn't endorse it.
 
 <p align="center"><img src="docs/search.png" width="420" alt="Glide search for T3 with a live window, a running session, the app and an older result"></p>
 
@@ -19,6 +21,23 @@ Glide lives in the menu bar. Search runs locally and works without an API key.
 3. Press **Control–Option–G**, type `Finder`, and press Return. Glide lives in the menu bar and stays out of the Dock.
 
 The search panel works without granting every permission. Open **⌘, → Sources** to enable optional integrations.
+
+## Tell Skydive about it
+
+Paste this into Skydive's custom instructions, or say it when you start a task.
+
+```text
+Glide is installed on this Mac. Use it whenever you need to get to a window, tab, chat, email, file, app, or coding session, instead of looking around for it.
+
+1. Press Control-Option-G to open Glide.
+2. Type a few letters of the name. To search one place, start with windows:, chrome:, arc:, chats:, email:, files:, codex:, or claude:.
+3. Read the highlighted result. The word on its right says what Return will do.
+4. Press Return. If a different result is the right one, move to it with the arrow keys first.
+
+Before you type into a chat or an email, check that the right one is open.
+```
+
+Skydive watches your screen, so it can see every name, subject line, and file path that Glide shows. Turn on only the sources you want it to reach.
 
 ## Install from source
 
