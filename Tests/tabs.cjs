@@ -3,8 +3,7 @@ const vm = require('node:vm')
 const assert = require('node:assert/strict')
 const script = new vm.Script(readFileSync('Tabs.js', 'utf8') + ';run([bundle])')
 
-function fixture(arc) {
-  const bundle = arc ? 'company.thebrowser.Browser' : 'com.google.Chrome'
+function fixture(arc, bundle = arc ? 'company.thebrowser.Browser' : 'com.google.Chrome') {
   const windows = []
   let activated = false
   function window(id, ...ids) {
@@ -39,8 +38,10 @@ function fixture(arc) {
   return { run, first, back, windows, activated: () => activated }
 }
 
-for (const arc of [true, false]) {
-  const f = fixture(arc)
+for (const bundle of ['company.thebrowser.Browser', 'company.thebrowser.Browser.mod', 'com.google.Chrome',
+                      'com.brave.Browser', 'com.microsoft.edgemac', 'com.vivaldi.Vivaldi', 'org.chromium.Chromium']) {
+  const arc = bundle.startsWith('company.thebrowser.')
+  const f = fixture(arc, bundle)
   const rows = JSON.parse(f.run(null))
   assert.deepEqual(rows.map(r => [r.number, r.position]), [[1,1],[3,1],[3,2]])
   const target = rows[2]

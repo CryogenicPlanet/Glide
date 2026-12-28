@@ -31,7 +31,7 @@ extension Shortcut {
       application)
   }
 
-  @MainActor func perform() async throws {
+  @MainActor func perform(useAccessibility: Bool) async throws {
     guard FileManager.default.fileExists(atPath: application.path) else {
       throw LookupFailure("App unavailable.")
     }
@@ -56,7 +56,7 @@ extension Shortcut {
       let app = try await NSWorkspace.shared.openApplication(
         at: application, configuration: .init())
       // Never inject global keystrokes. Press only a named menu item in this process.
-      guard AXIsProcessTrusted() else { return }
+      guard useAccessibility, AXIsProcessTrusted() else { return }
       for _ in 0..<8 {
         try await Task.sleep(for: .milliseconds(100))
         guard app.isActive else { return }

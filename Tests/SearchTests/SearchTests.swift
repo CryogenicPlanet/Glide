@@ -285,7 +285,8 @@ private func row(_ name: String, _ detail: String = "App") -> Entry {
 
 @Test func chipChangesRetainTerms() {
   let search = SearchQuery("rex:Glide project")
-  for key in Source.allCases.map({ $0.rawValue.lowercased() }) + AgentTool.allCases.map(\.rawValue)
+  for key in Configuration.defaults.sources.map({ $0.rawValue.lowercased() })
+    + AgentTool.allCases.map(\.rawValue)
     + ["neon"]
   {
     let scoped = SearchQuery(search.applying(key))

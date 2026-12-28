@@ -8,7 +8,8 @@ function run(argv) {
     try { target = JSON.parse(text) } catch (_) { return 'decode' }
     const browser = Application(argv[0])
     if (!browser.running()) return 'closed'
-    return lookup(browser, argv[0] === 'company.thebrowser.Browser', target)
+    const arc = argv[0] === 'company.thebrowser.Browser' || argv[0] === 'company.thebrowser.Browser.mod'
+    return lookup(browser, arc, target)
   } catch (error) {
     switch (error.errorNumber) {
       case -1743: case -1744: return 'denied'

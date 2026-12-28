@@ -1,14 +1,38 @@
 # Glide reference
 
+## Configuration
+
+Glide checks `~/.config/glide/config.json` when the panel opens. See the [example file](../README.md#configure-it). With no file, Glide uses Arc and Chrome and enables every other source. With a file, `{}` enables apps, windows and files. Set `windows` or `files` to `false` to disable them. Apps are always available.
+
+- `browsers` takes an array of bundle identifiers from the table below. Each browser gets its own chip, prefix and Automation permission. Leave Safari, Firefox and other unsupported browsers out. Their titled windows are searchable with `windows:` when enabled.
+- `email` accepts `"superhuman"`. Omit the key to disable it.
+- `chats` takes an array containing `"messages"`, `"beeper"` or both.
+- `agents` takes an array of `"codex"`, `"claude"`, `"t3"` and `"rex"` in any combination. T3 includes Neon.
+- `aliases` takes an array of objects with `name`, `open` and an optional `with`. An exact name wins in search and under `apps:`, regardless of case. Names must be unique and cannot shadow any prefix, even a disabled one.
+
+| Browser | Bundle identifier | Prefix |
+|---|---|---|
+| Arc | `company.thebrowser.Browser` | `arc:` |
+| ArcMod | `company.thebrowser.Browser.mod` | `arcmod:` |
+| Chrome | `com.google.Chrome` | `chrome:` |
+| Brave | `com.brave.Browser` | `brave:` |
+| Edge | `com.microsoft.edgemac` | `edge:` |
+| Vivaldi | `com.vivaldi.Vivaldi` | `vivaldi:` |
+| Chromium | `org.chromium.Chromium` | `chromium:` |
+
+For `open`, use an HTTPS URL, a bundle identifier or a path to an existing `.app` starting with `/` or `~/`. Glide rejects shell commands and other URL schemes. For `with`, put `{}` after the fixed host in an HTTPS URL. For example, `"with": "https://example.org/pull/{}"` turns `pr 412` into `https://example.org/pull/412` for an alias named `pr`. Glide percent-encodes the argument and shows the destination on the row. Hover to read a long address.
+
+Run `Glide.app/Contents/MacOS/Glide --check-config [path]` to validate the default file or a specified file without prompting or opening the panel. The JSON report includes `ok`, `path`, `problems`, `aliases` (each with `name` and `opens`) and `permissions`. Exit codes are 0 for valid, 1 for invalid and 2 for missing. Fix the first problem and check again. Unknown keys or values and missing alias apps invalidate the whole file. The panel shows the problem and keeps the last valid file from this session. Until one is available, an invalid file enables only apps and windows.
+
 ## One search
 
 Type directly to search everything available. A prefix is optional. Results can contain sensitive titles and addresses while sharing the screen.
 
 | Filter | Scope |
 |---|---|
-| `apps:` | Installed apps. Astra and Codex find ChatGPT, Fable finds Claude, iMessage finds Messages. Chirp or Chirp #123 opens the board or message. |
+| `apps:` | Installed apps. Astra and Codex find ChatGPT, Fable finds Claude, iMessage finds Messages. |
 | `windows:` | Titled windows via Accessibility. Unresponsive apps may be skipped. |
-| `arc:` or `chrome:` | Normal windows via Automation. Search titles and URLs. Arc can mirror a tab across windows, so Glide prefers its frontmost copy. If Arc refuses to raise a background window, bring it forward and refresh. |
+| Browser prefixes above | Normal windows via Automation. Search titles and URLs. Arc can mirror a tab across windows, so Glide prefers its frontmost copy. If Arc refuses to raise a background window, bring it forward and refresh. |
 | `agents:` | T3 Nightly, Claude Code desktop, Codex and Rex sessions. Verify the destination after a deep link opens. |
 | `rex:` · `codex:` · `claude:` · `t3:` | Filter by the owning tool, including its live windows. Use a bare prefix to browse or add a query, with or without a space. |
 | `neon:` | Only T3 Antigravity sessions. “Orbit in Neon” and “Neon Orbit” also work. An explicit source like `files: neon` overrides this shortcut. |
@@ -20,12 +44,12 @@ Use ⌘L to name an app, conversation or session, ⌘R to reload, ⌘, for sourc
 
 ## Quick actions
 
-Type `new` to list the commands. Only Return or a click runs one. Glide never forwards the search query as shell arguments or message text.
+Type `new` to list commands for enabled sources. Only Return or a click runs one. Glide never forwards the search query as shell arguments or message text.
 
 - `new text file` creates an empty file under `~/Library/Application Support/Glide/Drafts` and opens TextEdit.
 - `new chat` offers iMessage and Beeper. Glide attempts the new-message menu action through Accessibility. If it only opens the app, press ⌘N. Choose a recipient yourself.
 - `new codex` opens the new-thread link in ChatGPT.
-- `new claude` offers a Rex terminal running Claude Code in your home directory or a Claude desktop session. The Rex route requires a running Rex client and a working `claude` command.
+- `new claude` offers a Rex terminal running Claude Code in your home directory or a Claude desktop session. The Rex route requires both Rex and Claude enabled, a running Rex client and a working `claude` command.
 - `new t3 code` looks for a new-thread menu item. If it only opens T3, press ⌘⇧O outside terminal focus. `new neon` uses this same action. Select Antigravity in T3 if it is not already selected.
 
 Click a source or tool chip to keep the search text and change scope. Select All to clear the scope. Esc returns from an editor or settings, then dismisses search. In Settings, ⌘1 shows Sources and ⌘2 shows Ranking. A permission marked Granted can still have a separate lookup error in the notes. Recheck sources after changing permissions.
@@ -47,7 +71,7 @@ A provider query such as `T3` gives the focused T3 window a default 1,100 points
 
 ## Checking local access
 
-Launch the signed app with `open -n -g -W Glide.app --args --audit`. Check the modification time of `~/Library/Caches/local.glide.dev/availability.json` to confirm a fresh report. It contains aggregate counts and availability only. The audit checks browser authorization without asking and skips closed browsers. It does not open destinations. Use `open Glide.app --args --request-access` when Glide is closed to request Contacts and open Accessibility or Full Disk Access.
+Launch the signed app with `open -n -g -W Glide.app --args --audit`. Check the modification time of `~/Library/Caches/local.glide.dev/availability.json` to confirm a fresh report. It contains aggregate counts and availability only. The audit checks only enabled sources. It checks browser authorization without asking and skips closed browsers. It does not open destinations. Use `open Glide.app --args --request-access` when Glide is closed. It requests Automation for configured running browsers, Contacts and Full Disk Access for Messages, and Accessibility for windows. If Accessibility settings open first, run it again after granting access to reach Full Disk Access.
 
 ## Superhuman email
 

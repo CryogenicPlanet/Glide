@@ -44,22 +44,27 @@ struct SourceAccess: Identifiable {
 
 extension Model {
   var accessRows: [SourceAccess] {
-    var rows = [
-      SourceAccess("Windows", windowsAccess, "Accessibility"),
-      SourceAccess("Messages", messagesAccess, "Full Disk Access"),
-      SourceAccess(
-        "Contacts", contactsAccess, "Contact names"),
-      SourceAccess("Beeper", beeperAccess, "Conversations"),
-      pending.contains(.email) ? SourceAccess("Email", .checking, "Superhuman") : mailStatus,
-    ]
-    for browser in [Source.arc, .chrome] {
+    var rows: [SourceAccess] = []
+    if config.windows { rows.append(SourceAccess("Windows", windowsAccess, "Accessibility")) }
+    if config.chats.contains(.messages) {
+      rows.append(SourceAccess("Messages", messagesAccess, "Full Disk Access"))
+      rows.append(SourceAccess("Contacts", contactsAccess, "Contact names"))
+    }
+    if config.chats.contains(.beeper) {
+      rows.append(SourceAccess("Beeper", beeperAccess, "Conversations"))
+    }
+    if config.email {
+      rows.append(
+        pending.contains(.email) ? SourceAccess("Email", .checking, "Superhuman") : mailStatus)
+    }
+    for browser in config.browsers {
       rows.append(
         SourceAccess(
           browser.rawValue,
           browserAccess[browser] ?? (pending.contains(browser) ? .checking : .closed), "Automation")
       )
     }
-    for source in [Source.agents, .apps, .files] {
+    for source in [Source.agents, .apps, .files] where config.sources.contains(source) {
       let status: Availability
       if pending.contains(source) {
         status = .checking

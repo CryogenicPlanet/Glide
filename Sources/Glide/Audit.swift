@@ -5,7 +5,7 @@ import MailIndex
 import Search
 
 extension Source {
-  /// Only a user click on Grant may request the first Automation dialog.
+  /// Only Grant and --request-access can prompt for Automation.
   func automationStatus(request: Bool = false) -> OSStatus {
     guard let browser else { return OSStatus(paramErr) }
     let target = NSAppleEventDescriptor(bundleIdentifier: browser)
@@ -18,6 +18,9 @@ extension Source {
   static func run() async {
     var report: [String: String] = [:]
     let model = Model()
+    model.reloadConfig()
+    let config = model.config
+    if let problem = model.configuration.problem { report["Configuration"] = problem }
     var groups: [Source: [Entry]] = [:]
     func measure(_ source: Source) async {
       do {
@@ -29,7 +32,7 @@ extension Source {
       }
     }
     await measure(.apps)
-    for source: Source in [.arc, .chrome] {
+    for source in config.browsers {
       guard let id = source.browser,
         !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
       else {
@@ -43,55 +46,64 @@ extension Source {
         report[source.rawValue] = "Automation preflight \(status)"
       }
     }
-    if AXIsProcessTrusted() {
-      await measure(.windows)
-    } else {
-      report["Windows"] = "Accessibility not authorized"
+    if config.windows {
+      if AXIsProcessTrusted() {
+        await measure(.windows)
+      } else {
+        report["Windows"] = "Accessibility not authorized"
+      }
     }
-    for (name, read) in [
-      ("T3", Threads.t3), ("Codex", Threads.codex), ("Claude", Threads.claude), ("Rex", Rex.rows),
-    ] {
+    for (name, read) in Threads.readers(config.agents) {
       do {
         let rows = try read()
         groups[.agents, default: []] += model.decorate(rows)
         report[name] = "\(rows.count) sessions · \(rows.filter(\.active).count) confirmed running"
       } catch { report[name] = "unavailable" }
     }
-    report["Contacts"] = String(
-      describing: CNContactStore.authorizationStatus(for: .contacts).rawValue)
-    let fd = Darwin.open(NSHomeDirectory() + "/Library/Messages/chat.db", O_RDONLY | O_CLOEXEC)
-    if fd < 0 { report["Messages file access"] = "errno \(errno)" } else { Darwin.close(fd) }
-    do {
-      let names =
-        CNContactStore.authorizationStatus(for: .contacts) == .authorized
-        ? (try? Chat.contacts()) ?? [:] : [:]
-      let messages = try Chat.messages(names: names)
-      groups[.chats] = model.decorate(messages.map { $0.row() })
-      report["Messages"] = "\(messages.count) direct chats"
-    } catch {
-      report["Messages"] = error.localizedDescription
-    }
-    do {
-      let chats = try Chat.beeperIndex()
-      groups[.chats, default: []] += model.decorate(chats.map { $0.row() })
-      report["Beeper"] = "\(chats.count) local direct chats"
-      if let term = ProcessInfo.processInfo.environment["GLIDE_AUDIT_NAME"] {
-        let matches = Entry.find(chats.map { $0.row() }, term)
-        report["Beeper matches"] = String(matches.count)
+    if config.chats.contains(.messages) {
+      report["Contacts"] = String(
+        describing: CNContactStore.authorizationStatus(for: .contacts).rawValue)
+      let fd = Darwin.open(NSHomeDirectory() + "/Library/Messages/chat.db", O_RDONLY | O_CLOEXEC)
+      if fd < 0 { report["Messages file access"] = "errno \(errno)" } else { Darwin.close(fd) }
+      do {
+        let names =
+          CNContactStore.authorizationStatus(for: .contacts) == .authorized
+          ? (try? Chat.contacts()) ?? [:] : [:]
+        let messages = try Chat.messages(names: names)
+        groups[.chats] = model.decorate(messages.map { $0.row() })
+        report["Messages"] = "\(messages.count) direct chats"
+      } catch {
+        report["Messages"] = error.localizedDescription
       }
-    } catch { report["Beeper"] = "local index unavailable" }
-    do {
-      report["Files"] = "\(try await FileLookup().find("HANDOFF.md").count) filename matches"
-    } catch { report["Files"] = "Spotlight unavailable" }
-    if let term = ProcessInfo.processInfo.environment["GLIDE_AUDIT_EMAIL"], !term.isEmpty {
+    }
+    if config.chats.contains(.beeper) {
+      do {
+        let chats = try Chat.beeperIndex()
+        groups[.chats, default: []] += model.decorate(chats.map { $0.row() })
+        report["Beeper"] = "\(chats.count) local direct chats"
+        if let term = ProcessInfo.processInfo.environment["GLIDE_AUDIT_NAME"] {
+          let matches = Entry.find(chats.map { $0.row() }, term)
+          report["Beeper matches"] = String(matches.count)
+        }
+      } catch { report["Beeper"] = "local index unavailable" }
+    }
+    if config.files {
+      do {
+        report["Files"] = "\(try await FileLookup().find("HANDOFF.md").count) filename matches"
+      } catch { report["Files"] = "Spotlight unavailable" }
+    }
+    if config.email, let term = ProcessInfo.processInfo.environment["GLIDE_AUDIT_EMAIL"],
+      !term.isEmpty
+    {
       do {
         let result = try await MailIndex().search(term)
         let rows = result.threads.map { Model.emailEntry($0, query: term) }
-        let scoped = SearchQuery("email: " + term).find(in: [.email: rows])
+        let scoped = SearchQuery("email: " + term, config: config).find(in: [.email: rows])
         var mixed = groups
         mixed[.email] = rows
         let ids = Set(rows.map(\.id))
-        let root = SearchQuery(term).find(in: mixed, weights: model.weights).filter {
+        let root = SearchQuery(term, config: config).find(in: mixed, weights: model.weights).filter
+        {
           ids.contains($0.id)
         }
         report["Email"] =
@@ -111,20 +123,27 @@ extension Source {
       let score = usage.boost(row)
       if score > 0 { boosts[row.id] = score }
     }
-    for tool in AgentTool.allCases {
-      let results = SearchQuery(tool.rawValue + ":").find(in: groups)
+    for tool in config.agents {
+      let results = SearchQuery(tool.rawValue + ":", config: config).find(in: groups)
       report[tool.rawValue + " filtered"] =
         String(results.count) + (results.allSatisfy { $0.tool == tool } ? " only" : " mixed")
     }
     for (label, term) in [
-      ("agent", "T3"), ("neon", "Neon"),
-      ("window", ProcessInfo.processInfo.environment["GLIDE_AUDIT_WINDOW"] ?? ""),
-      ("contact", ProcessInfo.processInfo.environment["GLIDE_AUDIT_NAME"] ?? ""),
+      ("agent", config.agents.contains(.t3) ? "T3" : ""),
+      ("neon", config.agents.contains(.t3) ? "Neon" : ""),
+      (
+        "window",
+        config.windows ? ProcessInfo.processInfo.environment["GLIDE_AUDIT_WINDOW"] ?? "" : ""
+      ),
+      (
+        "contact",
+        config.chats.isEmpty ? "" : ProcessInfo.processInfo.environment["GLIDE_AUDIT_NAME"] ?? ""
+      ),
     ] where !term.isEmpty {
       groups[.files] = nil
-      let search = SearchQuery(term)
+      let search = SearchQuery(term, config: config)
       let before = search.find(in: groups, usage: boosts, weights: model.weights)
-      groups[.files] = try? await FileLookup().find(term)
+      if config.files { groups[.files] = try? await FileLookup().find(term) }
       let after = search.find(in: groups, usage: boosts, weights: model.weights)
       if label == "agent" {
         let ids = Set(groups[.windows, default: []].filter { $0.tool == .t3 }.map(\.id))
@@ -174,10 +193,21 @@ extension Source {
     let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
     if !AXIsProcessTrustedWithOptions(options) { settings("Accessibility") }
   }
-  static func request() async {
-    if CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
+  static func request(_ config: Configuration) async {
+    let messages = config.chats.contains(.messages)
+    if messages && CNContactStore.authorizationStatus(for: .contacts) == .notDetermined {
       _ = try? await CNContactStore().requestAccess(for: .contacts)
     }
-    if !AXIsProcessTrusted() { accessibility() } else { settings("AllFiles") }
+    for source in config.browsers {
+      guard let id = source.browser,
+        !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty
+      else { continue }
+      _ = await Task.detached { source.automationStatus(request: true) }.value
+    }
+    if config.windows && !AXIsProcessTrusted() {
+      accessibility()
+    } else if messages {
+      settings("AllFiles")
+    }
   }
 }

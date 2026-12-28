@@ -15,11 +15,20 @@ public enum Shortcut: String, Sendable, CaseIterable {
     case .t3: "New T3 Code thread"
     }
   }
-  public static func matching(_ text: String) -> [Self] {
+  public static func matching(_ text: String, config: Configuration = .defaults) -> [Self] {
     let words = text.lowercased().split(whereSeparator: { $0.isWhitespace })
     guard words.first == "new" else { return [] }
     let query = words.dropFirst().joined(separator: " ")
     return allCases.filter { action in
+      switch action {
+      case .text: guard config.files else { return false }
+      case .beeper: guard config.chats.contains(.beeper) else { return false }
+      case .messages: guard config.chats.contains(.messages) else { return false }
+      case .codex: guard config.agents.contains(.codex) else { return false }
+      case .t3: guard config.agents.contains(.t3) else { return false }
+      case .rex: guard config.agents.isSuperset(of: [.rex, .claude]) else { return false }
+      case .claude: guard config.agents.contains(.claude) else { return false }
+      }
       let terms =
         switch action {
         case .text: ["text file", "file", "txt", "note"]

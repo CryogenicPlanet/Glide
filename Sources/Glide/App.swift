@@ -5,6 +5,13 @@ import MailIndex
 import Search
 import SwiftUI
 
+// Keep blocking reads off the main actor while preserving the refresh task’s cancellation.
+@concurrent private func readSource<T: Sendable>(_ read: @Sendable () throws -> T) async throws -> T
+{
+  try Task.checkCancellation()
+  return try read()
+}
+
 func catalog() -> [Entry] {
   let aliases = [
     "com.openai.codex": "Codex · Astra · agent", "com.t3tools.t3code": "T3 · agent",
@@ -65,7 +72,13 @@ func catalog() -> [Entry] {
   private var groups: [Source: [Entry]] = [:]
   private var owners: [String: Source] = [:]
   func source(of item: Entry) -> Source? { owners[item.id] }
-  var filter: SearchQuery { SearchQuery(query) }
+  @Published private(set) var configuration = ConfigState()
+  var config: Configuration { configuration.current }
+  var filter: SearchQuery { SearchQuery(query, config: config) }
+  func reloadConfig() {
+    ConfigFile.load(&configuration)
+    if !config.chats.contains(.beeper) { token = "" }
+  }
   private var closed = Set<Source>()
   var status: String {
     if let source = filter.source, closed.contains(source) {
@@ -75,7 +88,7 @@ func catalog() -> [Entry] {
       return [notes[.agents], notes[.windows]].compactMap { $0 }.joined(separator: " · ")
     }
     if let source = filter.source { return notes[source] ?? "" }
-    return Source.allCases.filter { notes[$0] != nil }.map(\.rawValue).joined(separator: " · ")
+    return config.sources.filter { notes[$0] != nil }.map(\.rawValue).joined(separator: " · ")
   }
   var loading: Bool {
     if filter.tool != nil && !filter.neon {
@@ -177,6 +190,7 @@ func catalog() -> [Entry] {
       owners[row.id] = nil
       boosts[row.id] = nil
     }
+    guard config.email else { return }
     let search = filter
     guard search.source == .email || (search.source == nil && search.text.count >= 3) else {
       return
@@ -243,6 +257,7 @@ func catalog() -> [Entry] {
       owners[row.id] = nil
       boosts[row.id] = nil
     }
+    guard config.files else { return }
     let search = filter
     guard search.source == .files || search.source == nil, search.text.count >= 2 else { return }
     pending.insert(.files)
@@ -264,34 +279,16 @@ func catalog() -> [Entry] {
   private func rank() {
     rankedAt = Date()
     let search = filter
-    if search.source == nil || search.source == .apps {
-      let query = search.text
-      let terms = query.lowercased().split(separator: " ")
-      if terms.first == "chirp" {
-        let seq =
-          terms.count == 2
-          ? UInt64(terms[1].trimmingCharacters(in: CharacterSet(charactersIn: "#"))) : nil
-        if terms.count == 1 || seq != nil {
-          results =
-            [
-              Entry(
-                "chirp", seq.map { "Chirp · message #" + String($0) } ?? "Chirp",
-                "chirp.cryo.wtf · browser", "Open", Bundle.main.bundleURL)
-            ] + search.find(in: groups, usage: boosts, weights: weights, now: rankedAt)
-          return
-        }
-      }
-    }
-    let actions =
-      search.neon && search.text.lowercased() == "new"
-      ? [Shortcut.t3.row] : search.source == nil ? Shortcut.matching(search.text).map(\.row) : []
-    results = actions + search.find(in: groups, usage: boosts, weights: weights, now: rankedAt)
+    results = search.find(
+      in: groups, usage: boosts, weights: weights, now: rankedAt,
+      actions: search.shortcuts.map(\.row))
   }
   func move(_ delta: Int) {
     let next = (results.firstIndex { $0.id == selectedID } ?? 0) + delta
     if results.indices.contains(next) { selectedID = results[next].id }
   }
   func show() {
+    reloadConfig()
     query = ""
     refresh()
     panel?.present()
@@ -324,20 +321,22 @@ func catalog() -> [Entry] {
     destinations = [:]
     notes = [:]
     browserAccess = [:]
-    windowsAccess = AXIsProcessTrusted() ? .granted : .needs
-    contactsAccess = .contacts(CNContactStore.authorizationStatus(for: .contacts))
+    if config.windows { windowsAccess = AXIsProcessTrusted() ? .granted : .needs }
+    if config.chats.contains(.messages) {
+      contactsAccess = .contacts(CNContactStore.authorizationStatus(for: .contacts))
+    }
     messagesAccess = .checking
     beeperAccess = .checking
     closed = []
     usage.refresh()
     boosts = [:]
-    pending = Set(Source.allCases)
+    pending = Set(config.sources)
     scheduleMail()
     scheduleFiles()
     if rescan { apps = [] }
     rank()
     let epoch = generation
-    for source in Source.allCases where source != .files && source != .email {
+    for source in config.sources where source != .files && source != .email {
       if let browser = source.browser,
         NSRunningApplication.runningApplications(withBundleIdentifier: browser).isEmpty
       {
@@ -389,44 +388,51 @@ func catalog() -> [Entry] {
           }), ""
       )
     case .agents:
-      let (threads, status) = await Task.detached { Threads.load() }.value
+      let agents = config.agents
+      let (threads, status) = try await readSource { try Threads.load(agents) }
       try Task.checkCancellation()
       return (decorate(threads), status)
     case .chats:
-      let secret = token
-      let names = CNContactStore.authorizationStatus(for: .contacts)
-      let local = await Task.detached {
-        let contacts = names == .authorized ? (try? Chat.contacts()) ?? [:] : [:]
-        return Result { try Chat.messages(names: contacts) }
-      }.value
-      try Task.checkCancellation()
       var chats: [Chat] = []
       var notes: [String] = []
-      if names != .authorized { notes.append("Contacts unavailable for Messages names") }
-      switch local {
-      case .success(let messages):
-        messagesAccess = .granted
-        chats = messages
-      case .failure(let failure):
-        messagesAccess = failure is MessagesAccessDenied ? .needs : .unavailable
-        notes.append(failure.localizedDescription)
-      }
-      var useIndex = secret.isEmpty
-      if !secret.isEmpty {
-        do { chats += try await Beeper(token: secret).chats() } catch {
-          notes.append("Beeper API failed")
-          useIndex = true
+      if config.chats.contains(.messages) {
+        let names = CNContactStore.authorizationStatus(for: .contacts)
+        let local = try await readSource {
+          let contacts = names == .authorized ? (try? Chat.contacts()) ?? [:] : [:]
+          try Task.checkCancellation()
+          return Result { try Chat.messages(names: contacts) }
+        }
+        try Task.checkCancellation()
+        if names != .authorized { notes.append("Contacts unavailable for Messages names") }
+        switch local {
+        case .success(let messages):
+          messagesAccess = .granted
+          chats = messages
+        case .failure(let failure):
+          messagesAccess = failure is MessagesAccessDenied ? .needs : .unavailable
+          notes.append(failure.localizedDescription)
         }
       }
-      var beeperState = Availability.ready
-      if useIndex {
-        do { chats += try await Task.detached { try Chat.beeperIndex() }.value } catch {
-          beeperState = .unavailable
-          notes.append("Beeper index unavailable")
+      if config.chats.contains(.beeper) {
+        let secret = token
+        var useIndex = secret.isEmpty
+        if !secret.isEmpty {
+          do { chats += try await Beeper(token: secret).chats() } catch {
+            notes.append("Beeper API failed")
+            useIndex = true
+          }
         }
+        var beeperState = Availability.ready
+        try Task.checkCancellation()
+        if useIndex {
+          do { chats += try await readSource { try Chat.beeperIndex() } } catch {
+            beeperState = .unavailable
+            notes.append("Beeper index unavailable")
+          }
+        }
+        try Task.checkCancellation()
+        beeperAccess = beeperState
       }
-      try Task.checkCancellation()
-      beeperAccess = beeperState
       let rows = chats.map { chat in
         let row = chat.row()
         routes[row.id] = chat.route
@@ -437,9 +443,9 @@ func catalog() -> [Entry] {
         return row
       }
       return (decorate(rows), notes.joined(separator: " · "))
-    case .arc, .chrome, .windows:
+    case .arc, .arcMod, .chrome, .brave, .edge, .vivaldi, .chromium, .windows:
       if source.browser != nil {
-        let status = await Task.detached { source.automationStatus() }.value
+        let status = try await readSource { source.automationStatus() }
         try Task.checkCancellation()
         let state = Availability.automation(status)
         browserAccess[source] = state
@@ -456,15 +462,12 @@ func catalog() -> [Entry] {
   func open(_ item: Entry) {
     guard !opening, !preview, !settings, edit == nil, results.contains(where: { $0.id == item.id })
     else { return }
-    if item.id == "chirp" {
-      let suffix =
-        item.title.split(separator: "#").last.flatMap { UInt64($0) }.map {
-          "?message=\($0)#message-\($0)"
-        } ?? ""
-      if let url = URL(string: "https://chirp.cryo.wtf/" + suffix), NSWorkspace.shared.open(url) {
+    let isAlias = filter.alias?.id == item.id
+    if isAlias && !item.url.isFileURL {
+      if NSWorkspace.shared.open(item.url) {
         hide()
       } else {
-        error = "Couldn’t open Chirp"
+        error = "Couldn’t open " + item.detail
       }
       return
     }
@@ -474,7 +477,7 @@ func catalog() -> [Entry] {
       action = Task {
         guard epoch == generation else { return }
         do {
-          try await shortcut.perform()
+          try await shortcut.perform(useAccessibility: config.windows)
           if epoch == generation { hide() }
         } catch {
           if epoch == generation {
@@ -485,7 +488,7 @@ func catalog() -> [Entry] {
       }
       return
     }
-    guard let scope = owners[item.id] else { return }
+    guard let scope = isAlias ? .apps : owners[item.id] else { return }
     let mailLink = mailLinks[item.id]
     opening = true
     action = Task {
@@ -536,7 +539,7 @@ func catalog() -> [Entry] {
           try await adapter.focus(item, source: scope)
         }
         if epoch == generation {
-          if scope != .windows { usage.record(item) }
+          if scope != .windows && !isAlias { usage.record(item) }
           hide()
         }
       } catch {
@@ -617,7 +620,8 @@ func catalog() -> [Entry] {
       EventHotKeyID(signature: 0x474c_4944, id: 1),
       GetApplicationEventTarget(), 0, &hotKey)
     if CommandLine.arguments.contains("--request-access") {
-      Task { await Access.request() }
+      model.reloadConfig()
+      Task { await Access.request(model.config) }
     } else if !CommandLine.arguments.contains("--background") {
       model.show()
     }
@@ -631,6 +635,9 @@ func catalog() -> [Entry] {
 }
 @main struct Glide {
   @MainActor static func main() {
+    if let index = CommandLine.arguments.firstIndex(of: "--check-config") {
+      ConfigFile.check(CommandLine.arguments.dropFirst(index + 1).first)
+    }
     let app = NSApplication.shared
     let delegate = Delegate()
     app.delegate = delegate

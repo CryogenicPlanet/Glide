@@ -18,7 +18,7 @@ struct Ranking: View {
   ]
 
   var changed: Int {
-    Source.allCases.filter { model.weights[$0] != 0 }.count
+    model.config.sources.filter { model.weights[$0] != 0 }.count
       + Self.factors.filter { model.weights[keyPath: $0.2] != 100 }.count
   }
 
@@ -43,7 +43,7 @@ struct Ranking: View {
         VStack(alignment: .leading, spacing: 12) {
           section("SOURCE BOOST", "Points per source · exact aliases stay first")
           VStack(spacing: 2) {
-            ForEach(Source.allCases, id: \.self) { source in
+            ForEach(model.config.sources, id: \.self) { source in
               slider(
                 label: source.rawValue, color: hue(source), range: -300...300, step: 10,
                 neutral: 0, value: model.weights[source], format: Self.points

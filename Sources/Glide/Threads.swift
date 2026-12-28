@@ -125,10 +125,18 @@ enum Threads {
           .contentModificationDate, tool: .claude)
     }
   }
-  static func load() -> ([Entry], String) {
+  static func readers(_ agents: Set<AgentTool>) -> [(String, () throws -> [Entry])] {
+    let all: [(AgentTool, String, () throws -> [Entry])] = [
+      (.rex, "Rex", Rex.rows), (.t3, "T3", t3), (.claude, "Claude", claude),
+      (.codex, "Codex", codex),
+    ]
+    return all.compactMap { agents.contains($0.0) ? ($0.1, $0.2) : nil }
+  }
+  static func load(_ agents: Set<AgentTool>) throws -> ([Entry], String) {
     var rows: [Entry] = []
     var failures: [String] = []
-    for (name, read) in [("Rex", Rex.rows), ("T3", t3), ("Claude", claude), ("Codex", codex)] {
+    for (name, read) in readers(agents) {
+      try Task.checkCancellation()
       do { rows += try read() } catch { failures.append(name) }
     }
     return (rows, failures.isEmpty ? "" : failures.joined(separator: ", ") + " offline")

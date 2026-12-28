@@ -1,15 +1,6 @@
 import AppKit
 import Search
 
-extension Source {
-  var browser: String? {
-    switch self {
-    case .arc: "company.thebrowser.Browser"
-    case .chrome: "com.google.Chrome"
-    default: nil
-    }
-  }
-}
 struct LookupFailure: LocalizedError {
   let message: String
   init(_ message: String) { self.message = message }
@@ -157,7 +148,7 @@ actor Destinations {
       case "denied":
         throw LookupFailure("Allow Glide in Privacy & Security → Automation, then refresh.")
       case "closed": throw LookupFailure("Open the browser first, then refresh.")
-      case "background": throw LookupFailure("Bring that Arc window forward and refresh.")
+      case "background": throw LookupFailure("Bring that browser window forward and refresh.")
       case "changed": throw LookupFailure("Tab or window changed. Refresh and select again.")
       case "script": throw LookupFailure("Browser script failed. Refresh and retry.")
       case "ok" where tab != nil: return []

@@ -20,7 +20,7 @@ final class Palette: NSPanel {
     trailing = cursor.x > frame.midX
     let size = model.size
     let inset: CGFloat = 20
-    let top = min(frame.maxY - inset, max(frame.minY + Metric.maximumHeight, cursor.y + 48))
+    let top = min(frame.maxY - inset, max(frame.minY + model.maximumHeight, cursor.y + 48))
     let x = trailing ? frame.maxX - size.width - inset : frame.minX + inset
     setFrame(
       NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
@@ -89,7 +89,6 @@ extension Model {
 
 private enum Metric {
   static let bar: CGFloat = 40
-  static let chips: CGFloat = 56
   static let row: CGFloat = 40
   static let foot: CGFloat = 28
   /// Bezel: the gap between the glass edge and the inset wells.
@@ -98,9 +97,7 @@ private enum Metric {
   static let inset: CGFloat = 4
   static let visibleRows = 6
   static let settings = CGSize(width: 440, height: 448)
-  static let maximumHeight = max(
-    settings.height,
-    bar + pad * 2 + chips + CGFloat(visibleRows) * row + inset * 2 + foot)
+
 }
 
 /// One concentric radius family. Each nested surface takes its parent's radius minus the gap
@@ -121,6 +118,15 @@ extension Model {
   /// Result rows the list shows without scrolling. Zero while the query is empty.
   var shownRows: Int { query.isEmpty ? 0 : max(1, min(results.count, Metric.visibleRows)) }
 
+  var maximumHeight: CGFloat {
+    max(
+      Metric.settings.height,
+      Metric.bar + Metric.pad * 2 + chipsHeight
+        + CGFloat(Metric.visibleRows) * Metric.row + Metric.inset * 2 + footerHeight)
+  }
+
+  var footerHeight: CGFloat { configuration.problem == nil ? Metric.foot : 48 }
+
   var size: CGSize {
     let chrome = Metric.pad * 2
     if preview { return CGSize(width: 420, height: 300) }
@@ -129,7 +135,7 @@ extension Model {
     let rows = shownRows
     let list = rows > 0 ? CGFloat(rows) * Metric.row + Metric.inset * 2 : 0
     return CGSize(
-      width: 420, height: Metric.bar + Metric.chips + list + Metric.foot + chrome)
+      width: 420, height: Metric.bar + chipsHeight + list + footerHeight + chrome)
   }
 }
 
@@ -161,8 +167,8 @@ func hue(_ source: Source?) -> Color {
   switch source {
   case .apps: Ink.text
   case .files: Color(red: 0.80, green: 0.76, blue: 0.70)
-  case .arc: Color(red: 0.93, green: 0.47, blue: 0.62)
-  case .chrome: Color(red: 0.56, green: 0.74, blue: 0.98)
+  case .arc, .arcMod: Color(red: 0.93, green: 0.47, blue: 0.62)
+  case .chrome, .brave, .edge, .vivaldi, .chromium: Color(red: 0.56, green: 0.74, blue: 0.98)
   case .windows: Color(red: 0.42, green: 0.80, blue: 0.58)
   case .agents: Color(red: 0.71, green: 0.62, blue: 0.95)
   case .email: Color(red: 0.43, green: 0.83, blue: 0.91)
@@ -288,13 +294,40 @@ private struct Scope: Identifiable {
   let label: String
   let color: Color
   var id: String { key ?? "all" }
-  static let all: [Scope] =
-    [Scope(key: nil, label: "All", color: Ink.text)]
-    + Source.allCases.map {
-      Scope(key: $0.rawValue.lowercased(), label: $0.rawValue, color: hue($0))
+}
+
+extension Model {
+  fileprivate var scopeRows: [[Scope]] {
+    let sources = config.sources
+    let order = [Source.apps, .chats, .windows] + config.browsers + [.files, .agents]
+    var scopes = [Scope(key: nil, label: "All", color: Ink.text)]
+    for source in order where sources.contains(source) {
+      scopes.append(
+        Scope(key: source.rawValue.lowercased(), label: source.rawValue, color: hue(source)))
     }
-    + [("codex", "Codex"), ("claude", "Claude"), ("t3", "T3"), ("rex", "Rex"), ("neon", "Neon")].map
-  { Scope(key: $0.0, label: $0.1, color: hue(.agents)) }
+    for tool in AgentTool.allCases where config.agents.contains(tool) {
+      scopes.append(Scope(key: tool.rawValue, label: tool.rawValue, color: hue(.agents)))
+    }
+    if config.agents.contains(.t3) {
+      scopes.append(Scope(key: "neon", label: "Neon", color: hue(.agents)))
+    }
+    if config.email { scopes.append(Scope(key: "email", label: "Email", color: hue(.email))) }
+
+    // Monospaced label plus dot, padding and inter-chip spacing.
+    var rows: [[Scope]] = [[]]
+    var width = 0
+    for scope in scopes {
+      let size = (scope.key == nil ? 18 : 27) + Int(ceil(6.5 * Double(scope.id.count)))
+      if width + size > 400 {
+        rows.append([])
+        width = 0
+      }
+      rows[rows.count - 1].append(scope)
+      width += size
+    }
+    return rows
+  }
+  var chipsHeight: CGFloat { CGFloat(scopeRows.count * 27 + 2) }
 }
 
 // MARK: - Panel
@@ -325,12 +358,12 @@ struct Panel: View {
         alias(edit).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
           .well().padding(.top, Metric.pad)
       } else {
-        chips.frame(height: Metric.chips)
+        chips.frame(height: model.chipsHeight)
         if model.shownRows > 0 {
           matches.frame(height: CGFloat(model.shownRows) * Metric.row)
             .padding(.vertical, Metric.inset).well(grid: true)
         }
-        footer.frame(height: Metric.foot)
+        footer.frame(height: model.footerHeight)
         Spacer(minLength: 0)
       }
     }
@@ -446,15 +479,11 @@ struct Panel: View {
   /// Chips use the same prefixes as typed queries.
   var chips: some View {
     let active = model.filter.prefix
+    let rows = model.scopeRows
     return VStack(alignment: .leading, spacing: 5) {
-      ForEach(
-        [
-          ["all", "apps", "chats", "windows", "arc", "chrome", "files"],
-          ["agents", "t3", "codex", "claude", "rex", "neon", "email"],
-        ], id: \.self
-      ) { keys in
+      ForEach(rows.indices, id: \.self) { index in
         HStack(spacing: 4) {
-          ForEach(keys.compactMap { key in Scope.all.first { $0.id == key } }) { scope in
+          ForEach(rows[index]) { scope in
             let on = scope.key == active
             Button {
               model.query = model.filter.applying(on ? nil : scope.key)
@@ -518,7 +547,8 @@ struct Panel: View {
               }
               .id(row.id)
               .help(
-                (model.source(of: row) == .email ? row.detail + "\n" : "")
+                (model.source(of: row) == .email || row.id.hasPrefix("alias:")
+                  ? row.detail + "\n" : "")
                   + model.explanation(for: row)
               )
               .onHover { inside in
@@ -542,7 +572,7 @@ struct Panel: View {
   /// Plain-language origin of a row: which source produced it and, for agents, which tool.
   func origin(_ row: Entry) -> (label: String, color: Color) {
     if row.id.hasPrefix("action:") { return ("NEW", Ink.signal) }
-    if row.id == "chirp" { return ("LINK", Ink.signal) }
+    if row.id.hasPrefix("alias:") { return ("ALIAS", Ink.signal) }
     let source = model.source(of: row)
     let base = source?.rawValue.uppercased() ?? "RESULT"
     let tool = row.isNeon ? "NEON" : row.tool?.rawValue.uppercased()
@@ -560,7 +590,9 @@ struct Panel: View {
     let tag = origin(row)
     let hover = hovered == row.id
     return HStack(spacing: 10) {
-      Image(nsImage: NSWorkspace.shared.icon(forFile: row.url.path)).resizable()
+      (row.url.isFileURL
+        ? Image(nsImage: NSWorkspace.shared.icon(forFile: row.url.path))
+        : Image(systemName: "globe")).resizable()
         .frame(width: 22, height: 22)
         .overlay(alignment: .bottomTrailing) {
           Circle().fill(hue(source)).frame(width: 7, height: 7)
@@ -627,9 +659,10 @@ struct Panel: View {
   var footer: some View {
     let blocked = model.accessRows.filter { $0.state == .needs }
     return HStack(spacing: 10) {
-      if let error = model.error {
+      if let error = model.configuration.problem ?? model.error {
         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.fault)
-        Text(error).foregroundStyle(Ink.fault).help(error)
+        Text(error).foregroundStyle(Ink.fault).lineLimit(model.configuration.problem == nil ? 1 : 3)
+          .help(error)
       } else if model.opening {
         ProgressView().controlSize(.mini)
         Text("Opening \(model.selected?.title ?? "")…").foregroundStyle(Ink.signal)
@@ -662,14 +695,16 @@ struct Panel: View {
         }
       }
       Spacer(minLength: 6)
-      HStack(spacing: 8) {
-        Hint(keys: ["↑", "↓"], label: "")
-        Hint(keys: ["↵"], label: "open", enabled: model.selected != nil)
-        Hint(keys: ["⌘L"], label: "alias", enabled: model.canEdit)
-          .help(
-            model.canEdit ? "Alias the selected row" : "Aliases work on apps, agents and chats")
-        Hint(keys: ["esc"], label: "")
-      }.fixedSize()
+      if model.configuration.problem == nil {
+        HStack(spacing: 8) {
+          Hint(keys: ["↑", "↓"], label: "")
+          Hint(keys: ["↵"], label: "open", enabled: model.selected != nil)
+          Hint(keys: ["⌘L"], label: "alias", enabled: model.canEdit)
+            .help(
+              model.canEdit ? "Alias the selected row" : "Aliases work on apps, agents and chats")
+          Hint(keys: ["esc"], label: "")
+        }.fixedSize()
+      }
     }
     .font(mono).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10)
   }
@@ -809,7 +844,8 @@ struct Panel: View {
             .background(.white.opacity(0.04), in: rounded(Radius.row))
           }
         }
-        let notes = Source.allCases.compactMap { source in model.notes[source].map { (source, $0) }
+        let notes = model.config.sources.compactMap { source in
+          model.notes[source].map { (source, $0) }
         }
         if !notes.isEmpty {
           heading("NOTES")
@@ -826,10 +862,12 @@ struct Panel: View {
           }
         }
         Ink.rule.frame(height: 1)
-        SecureField("Beeper Desktop API token, this session only", text: $model.token)
-          .textFieldStyle(.plain).padding(.horizontal, 9).frame(height: 28)
-          .background(.white.opacity(0.06), in: rounded(Radius.control))
-          .overlay(rounded(Radius.control).strokeBorder(.white.opacity(0.08)))
+        if model.config.chats.contains(.beeper) {
+          SecureField("Beeper Desktop API token, this session only", text: $model.token)
+            .textFieldStyle(.plain).padding(.horizontal, 9).frame(height: 28)
+            .background(.white.opacity(0.06), in: rounded(Radius.control))
+            .overlay(rounded(Radius.control).strokeBorder(.white.opacity(0.08)))
+        }
         Button {
           model.refresh()
           model.settings = true
@@ -852,7 +890,7 @@ struct Panel: View {
     switch id {
     case "Windows": return { Access.accessibility() }
     case "Messages": return { Access.settings("AllFiles") }
-    case "Arc", "Chrome":
+    case let id where model.config.browsers.contains(where: { $0.rawValue == id }):
       guard let source = Source(rawValue: id) else { return nil }
       return {
         let epoch = model.generation
